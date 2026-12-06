@@ -95,9 +95,8 @@ export function Viewport() {
         {items.map((item) => (
           <PartMesh key={item.geo.id} item={item} selected={selection.includes(item.geo.id)} />
         ))}
-        {single && toolMode === 'move' && <MoveHandle items={items} item={single} />}
-        {single && toolMode === 'move' && <ResizeHandles items={items} item={single} />}
-        {single && toolMode === 'rotate' && <RotateHandle item={single} />}
+        {single && <PartGizmo items={items} item={single} mode={toolMode} />}
+        {single && toolMode === 'move' && <ResizeHandles key={single.geo.id} items={items} item={single} />}
         <OrbitControls makeDefault />
         <CameraFit items={items} />
         <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
@@ -185,10 +184,14 @@ function useGroupRef(id: string) {
   return ref;
 }
 
-// ---- Move -------------------------------------------------------------------
+// ---- Move and rotate ----------------------------------------------------------
 
-/** Move arrows on the selected part, snapping to other parts and the floor. */
-function MoveHandle({ items, item }: { items: Item[]; item: Item }) {
+/**
+ * One transform control that follows the selected part: arrows in Move mode (snapping to other parts and
+ * the floor), rings in Rotate mode (90° steps about the part's center). It stays mounted and is re-attached
+ * when the selection changes, so a stale copy never lingers on the previous part.
+ */
+function PartGizmo({ items, item, mode }: { items: Item[]; item: Item; mode: 'move' | 'rotate' }) {
   const updatePart = useStore((s) => s.updatePart);
   const setSnapHits = useStore((s) => s.setSnapHits);
   const snapping = useStore((s) => s.snapping);
@@ -196,42 +199,65 @@ function MoveHandle({ items, item }: { items: Item[]; item: Item }) {
   const height = useThree((s) => s.size.height);
   const id = item.geo.id;
   const objectRef = useGroupRef(id);
-  if (!objectRef.current) return null;
+  const group = objectRef.current;
+  if (!group) return null;
 
-  const { box } = item.geo.placement;
+  const { box, dims } = item.geo.placement;
   const center = boxCenter(box);
   const otherItems = items.filter((i) => i.geo.id !== id);
   const others: Box[] = otherItems.map((i) => i.geo.placement.box);
 
   const delta = (): Vec3 => {
-    const p = objectRef.current!.position;
+    const p = group.position;
     return [p.x - center[0], p.y - center[1], p.z - center[2]];
+  };
+
+  const finishMove = () => {
+    setSnapHits([]);
+    const d = delta();
+    if (d.every((x) => Math.abs(x) < 1e-6)) return;
+    updatePart(id, { position: [tidy(box.min[0] + d[0]), tidy(box.min[1] + d[1]), tidy(box.min[2] + d[2])] });
+  };
+
+  const finishRotate = () => {
+    const e = new THREE.Matrix4().makeRotationFromQuaternion(group.quaternion).elements;
+    const m = [0, 1, 2].map((r) => [0, 1, 2].map((c) => Math.round(e[c * 4 + r]!) + 0)) as Mat3;
+    let rotation: Vec3;
+    try {
+      rotation = findTurns(m);
+    } catch {
+      return;
+    }
+    if (rotation.every((v, i) => v === item.rotation[i])) return;
+    const after = placePart(dims, [0, 0, 0], rotation).box;
+    const position = [0, 1, 2].map((a) => tidy(center[a]! - (after.max[a]! - after.min[a]!) / 2)) as Vec3;
+    updatePart(id, { rotation, position });
   };
 
   return (
     <TransformControls
-      object={objectRef as React.RefObject<THREE.Object3D>}
-      mode="translate"
+      object={group}
+      mode={mode === 'move' ? 'translate' : 'rotate'}
+      space="world"
       translationSnap={snapping ? GRID : null}
+      rotationSnap={Math.PI / 2}
       size={1.1}
       onObjectChange={() => {
-        if (!snapping) return;
+        if (mode !== 'move' || !snapping) return;
         const d = delta();
         const moved: Box = {
           min: [box.min[0] + d[0], box.min[1] + d[1], box.min[2] + d[2]],
           max: [box.max[0] + d[0], box.max[1] + d[1], box.max[2] + d[2]],
         };
-        const tol = SNAP_PIXELS * worldPerPixel(camera, height, objectRef.current!.position);
+        const tol = SNAP_PIXELS * worldPerPixel(camera, height, group.position);
         const { offset, hits } = snapBox(moved, others, tol);
-        objectRef.current!.position.set(center[0] + d[0] + offset[0], center[1] + d[1] + offset[1], center[2] + d[2] + offset[2]);
+        group.position.set(center[0] + d[0] + offset[0], center[1] + d[1] + offset[1], center[2] + d[2] + offset[2]);
         setSnapHits(hits.filter((h) => h !== FLOOR).map((h) => otherItems[h]!.geo.id));
       }}
       onMouseUp={() => {
         lastDragEnd = performance.now();
-        setSnapHits([]);
-        const d = delta();
-        if (d.every((x) => Math.abs(x) < 1e-6)) return;
-        updatePart(id, { position: [tidy(box.min[0] + d[0]), tidy(box.min[1] + d[1]), tidy(box.min[2] + d[2])] });
+        if (mode === 'move') finishMove();
+        else finishRotate();
       }}
     />
   );
@@ -403,44 +429,6 @@ function ResizeDot({
         </Html>
       )}
     </group>
-  );
-}
-
-// ---- Rotate ---------------------------------------------------------------------
-
-/** Rotation rings on the selected part, in 90° steps about its center. */
-function RotateHandle({ item }: { item: Item }) {
-  const updatePart = useStore((s) => s.updatePart);
-  const id = item.geo.id;
-  const objectRef = useGroupRef(id);
-  if (!objectRef.current) return null;
-  const { box, dims } = item.geo.placement;
-
-  return (
-    <TransformControls
-      object={objectRef as React.RefObject<THREE.Object3D>}
-      mode="rotate"
-      space="world"
-      rotationSnap={Math.PI / 2}
-      size={1.1}
-      onMouseUp={() => {
-        lastDragEnd = performance.now();
-        const e = new THREE.Matrix4().makeRotationFromQuaternion(objectRef.current!.quaternion).elements;
-        const m = [0, 1, 2].map((r) => [0, 1, 2].map((c) => Math.round(e[c * 4 + r]!) + 0)) as Mat3;
-        let rotation: Vec3;
-        try {
-          rotation = findTurns(m);
-        } catch {
-          return;
-        }
-        const current = item.rotation;
-        if (rotation.every((v, i) => v === current[i])) return;
-        const center = boxCenter(box);
-        const after = placePart(dims, [0, 0, 0], rotation).box;
-        const position = [0, 1, 2].map((a) => tidy(center[a]! - (after.max[a]! - after.min[a]!) / 2)) as Vec3;
-        updatePart(id, { rotation, position });
-      }}
-    />
   );
 }
 

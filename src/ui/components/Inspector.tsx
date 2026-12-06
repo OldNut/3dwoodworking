@@ -382,16 +382,24 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
       <h2>{JOINT_NAMES[joint.type]}</h2>
       {notice && <p className="notice">{notice}</p>}
       <p className="joint-parts">
-        {jointParts(joint).map((pid, i) => (
-          <span key={pid}>
-            {i > 0 && (joint.type === 'groove' ? ' in ' : ' → ')}
-            <button className="link" onClick={() => select([pid])}>
-              {name(pid)}
-            </button>
-            {i === 0 && 'end' in joint ? ` (${SIDE_NAMES[joint.end]})` : ''}
-            {i === 0 && joint.type === 'groove' ? ` (${SIDE_NAMES[joint.side]})` : ''}
-          </span>
-        ))}
+        {(() => {
+          const dir = jointDirection(joint);
+          const link = (end: JointEnd) => (
+            <>
+              <button className="link" onClick={() => select([end.part])}>
+                {name(end.part)}
+              </button>
+              {end.side ? ` (${SIDE_NAMES[end.side]})` : ''}
+            </>
+          );
+          return (
+            <>
+              {link(dir.from)}
+              {dir.symmetric ? ' ↔ ' : ' → '}
+              {link(dir.to)}
+            </>
+          );
+        })()}
       </p>
       {fields.map((fs) => {
         const v = values[fs.key];
@@ -488,8 +496,40 @@ function Issues({ issues }: { issues: SolvedProject['issues'] }) {
   );
 }
 
+interface JointEnd {
+  part: string;
+  side?: Side;
+}
+
+/**
+ * Which part goes into which: `from` is the joining part (tenon, shelf end, captured board, panel),
+ * `to` is the part it goes into. Miters and laps have no direction, so they're `symmetric`.
+ */
+export function jointDirection(j: Joint): { from: JointEnd; to: JointEnd; symmetric: boolean } {
+  switch (j.type) {
+    case 'butt':
+    case 'mortise-tenon':
+    case 'dado':
+    case 'half-lap-t':
+      return { from: { part: j.part, side: j.end }, to: { part: j.host }, symmetric: false };
+    case 'groove':
+      return { from: { part: j.panel, side: j.side }, to: { part: j.host }, symmetric: false };
+    case 'butt-corner':
+    case 'rabbet': {
+      const outer = (j.type === 'rabbet' ? j.rabbeted : j.overlap) === 'a' ? j.a : j.b;
+      const inner = outer === j.a ? j.b : j.a;
+      return { from: { part: inner.part, side: inner.end }, to: { part: outer.part, side: outer.end }, symmetric: false };
+    }
+    case 'miter':
+    case 'half-lap-corner':
+      return { from: { part: j.a.part, side: j.a.end }, to: { part: j.b.part, side: j.b.end }, symmetric: true };
+    case 'half-lap-cross':
+      return { from: { part: j.a.part }, to: { part: j.b.part }, symmetric: true };
+  }
+}
+
 export function jointTitle(j: Joint, solved: SolvedProject): string {
   const name = (pid: string) => solved.project.parts.find((p) => p.id === pid)?.name ?? pid;
-  const [a, b] = jointParts(j);
-  return `${JOINT_NAMES[j.type]}: ${name(a!)} ↔ ${name(b!)}`;
+  const { from, to, symmetric } = jointDirection(j);
+  return `${JOINT_NAMES[j.type]}: ${name(from.part)} ${symmetric ? '↔' : '→'} ${name(to.part)}`;
 }
