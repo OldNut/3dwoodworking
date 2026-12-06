@@ -7,8 +7,11 @@ import {
   boxCenter,
   FLOOR,
   findTurns,
+  mul,
   partGeometry,
   placePart,
+  rotationMatrix,
+  type PartShape,
   snapBox,
   snapCoordinate,
   type Axis,
@@ -19,6 +22,7 @@ import {
   type Vec3,
 } from '../../core/index.js';
 import { formatInches, roundTo } from '../../core/units.js';
+import { useShapeGeometry } from '../partGeometry.js';
 import { useSolved, useStore } from '../store.js';
 
 /** Snap when within this many screen pixels of another face. */
@@ -37,6 +41,8 @@ interface Item {
   geo: PartGeometry;
   rotation: Vec3;
   color: string;
+  /** Real shape (tenons, cuts). Missing while a resize is being previewed. */
+  shape?: PartShape;
 }
 
 /** Time of the last drag end, so the click that ends a drag doesn't clear the selection. */
@@ -63,7 +69,8 @@ export function Viewport() {
       const p = preview && preview.id === part.id ? { ...part, ...preview } : part;
       const geo = stock && partGeometry(p, stock);
       if (!stock || !geo) continue;
-      out.push({ geo, rotation: part.rotation ?? [0, 0, 0], color: CATEGORY_COLORS[stock.category] });
+      const shape = preview && preview.id === part.id ? undefined : solved.shapes.get(part.id);
+      out.push({ geo, rotation: part.rotation ?? [0, 0, 0], color: CATEGORY_COLORS[stock.category], ...(shape ? { shape } : {}) });
     }
     return out;
   }, [solved, preview]);
@@ -118,6 +125,8 @@ function ViewTools() {
   const setToolMode = useStore((s) => s.setToolMode);
   const snapping = useStore((s) => s.snapping);
   const toggleSnapping = useStore((s) => s.toggleSnapping);
+  const xray = useStore((s) => s.xray);
+  const toggleXray = useStore((s) => s.toggleXray);
   return (
     <div className="view-tools">
       <button className={toolMode === 'move' ? 'on' : ''} onClick={() => setToolMode('move')} title="Move and resize (W)">
@@ -130,6 +139,9 @@ function ViewTools() {
       <button className={snapping ? 'on' : ''} onClick={toggleSnapping} title="Snap to other parts, the floor and a 1/16&quot; grid (S)">
         Snap {snapping ? 'on' : 'off'}
       </button>
+      <button className={xray ? 'on' : ''} onClick={toggleXray} title="See through parts to check joinery (X)">
+        X-ray
+      </button>
     </div>
   );
 }
@@ -140,9 +152,13 @@ function PartMesh({ item, selected }: { item: Item; selected: boolean }) {
   const select = useStore((s) => s.select);
   const toggleSelect = useStore((s) => s.toggleSelect);
   const snapHit = useStore((s) => s.snapHits.includes(item.geo.id));
-  const { geo, rotation, color } = item;
-  const { length, thickness, width } = geo.placement.dims;
-  const euler = useMemo(() => new THREE.Euler(...(rotation.map((q) => (q * Math.PI) / 2) as Vec3), 'XYZ'), [rotation]);
+  const xray = useStore((s) => s.xray);
+  const { geo, color, shape } = item;
+  const { box } = geo.placement;
+  const center = boxCenter(box);
+  // The real shape is built in world orientation, centered on the part, so the group never rotates.
+  const real = useShapeGeometry(shape, center);
+  const size: Vec3 = [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]];
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > 4) return; // it was an orbit drag
@@ -158,13 +174,19 @@ function PartMesh({ item, selected }: { item: Item; selected: boolean }) {
         if (g) groupRefs.set(geo.id, g);
         else groupRefs.delete(geo.id);
       }}
-      position={boxCenter(geo.placement.box)}
-      rotation={euler}
+      position={center}
     >
-      <mesh onClick={onClick}>
-        <boxGeometry args={[length, thickness, width]} />
-        <meshStandardMaterial color={selected ? '#9cc2ff' : color} roughness={0.85} />
-        <Edges color={edgeColor} lineWidth={selected || snapHit ? 2 : 1} />
+      <mesh onClick={onClick} geometry={real ?? undefined} renderOrder={xray ? 1 : 0}>
+        {!real && <boxGeometry args={size} />}
+        <meshStandardMaterial
+          color={selected ? '#9cc2ff' : color}
+          roughness={0.85}
+          transparent={xray}
+          opacity={xray ? 0.28 : 1}
+          depthWrite={!xray}
+          side={xray ? THREE.DoubleSide : THREE.FrontSide}
+        />
+        <Edges color={edgeColor} lineWidth={selected || snapHit ? 2 : 1} threshold={20} />
       </mesh>
     </group>
   );
@@ -220,11 +242,13 @@ function PartGizmo({ items, item, mode }: { items: Item[]; item: Item; mode: 'mo
   };
 
   const finishRotate = () => {
+    // The group starts unrotated, so its rotation is the turn the user just made.
     const e = new THREE.Matrix4().makeRotationFromQuaternion(group.quaternion).elements;
-    const m = [0, 1, 2].map((r) => [0, 1, 2].map((c) => Math.round(e[c * 4 + r]!) + 0)) as Mat3;
+    group.quaternion.identity();
+    const turn = [0, 1, 2].map((r) => [0, 1, 2].map((c) => Math.round(e[c * 4 + r]!) + 0)) as Mat3;
     let rotation: Vec3;
     try {
-      rotation = findTurns(m);
+      rotation = findTurns(mul(turn, rotationMatrix(item.rotation)));
     } catch {
       return;
     }

@@ -49,6 +49,8 @@ function useShortcuts() {
         s.setToolMode('rotate');
       } else if (key === 's') {
         s.toggleSnapping();
+      } else if (key === 'x') {
+        s.toggleXray();
       }
     };
     window.addEventListener('keydown', onKey);

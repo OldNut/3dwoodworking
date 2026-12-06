@@ -7,3 +7,5 @@ export * from './solve.js';
 export * from './cutlist.js';
 export * from './placement.js';
 export * from './connect.js';
+export * from './anchors.js';
+export * from './shapes.js';

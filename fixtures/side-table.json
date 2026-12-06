@@ -96,56 +96,64 @@
       "type": "mortise-tenon",
       "part": "apron-f",
       "end": "endA",
-      "host": "leg-fl"
+      "host": "leg-fl",
+      "tenonLength": "3/4"
     },
     {
       "id": "mt-f-r",
       "type": "mortise-tenon",
       "part": "apron-f",
       "end": "endB",
-      "host": "leg-fr"
+      "host": "leg-fr",
+      "tenonLength": "3/4"
     },
     {
       "id": "mt-b-l",
       "type": "mortise-tenon",
       "part": "apron-b",
       "end": "endA",
-      "host": "leg-bl"
+      "host": "leg-bl",
+      "tenonLength": "3/4"
     },
     {
       "id": "mt-b-r",
       "type": "mortise-tenon",
       "part": "apron-b",
       "end": "endB",
-      "host": "leg-br"
+      "host": "leg-br",
+      "tenonLength": "3/4"
     },
     {
       "id": "mt-l-f",
       "type": "mortise-tenon",
       "part": "apron-l",
       "end": "endB",
-      "host": "leg-fl"
+      "host": "leg-fl",
+      "tenonLength": "3/4"
     },
     {
       "id": "mt-l-b",
       "type": "mortise-tenon",
       "part": "apron-l",
       "end": "endA",
-      "host": "leg-bl"
+      "host": "leg-bl",
+      "tenonLength": "3/4"
     },
     {
       "id": "mt-r-f",
       "type": "mortise-tenon",
       "part": "apron-r",
       "end": "endB",
-      "host": "leg-fr"
+      "host": "leg-fr",
+      "tenonLength": "3/4"
     },
     {
       "id": "mt-r-b",
       "type": "mortise-tenon",
       "part": "apron-r",
       "end": "endA",
-      "host": "leg-br"
+      "host": "leg-br",
+      "tenonLength": "3/4"
     }
   ]
 }

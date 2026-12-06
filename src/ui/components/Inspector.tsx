@@ -322,12 +322,11 @@ const into: FieldSpec = {
     ['edge', 'edge (width)'],
   ],
 };
-const at: FieldSpec = { key: 'at', label: 'From host end A', kind: 'length' };
 const whichPart = (j: Joint, name: (id: string) => string): Array<[string, string]> =>
   'a' in j ? [['a', name(j.a.part)], ['b', name(j.b.part)]] : [];
 
 const FIELDS: Record<Joint['type'], FieldSpec[]> = {
-  butt: [{ key: 'fastener', label: 'Fastener', kind: 'text' }, into, at],
+  butt: [{ key: 'fastener', label: 'Fastener', kind: 'text' }, into],
   'mortise-tenon': [
     { key: 'through', label: 'Through tenon', kind: 'bool' },
     { key: 'tenonThickness', label: 'Tenon thickness', kind: 'length' },
@@ -335,10 +334,9 @@ const FIELDS: Record<Joint['type'], FieldSpec[]> = {
     { key: 'shoulder', label: 'Shoulders', kind: 'length' },
     { key: 'proud', label: 'Sticks out', kind: 'length' },
     into,
-    at,
   ],
-  dado: [depth, into, at],
-  'half-lap-t': [depth, at],
+  dado: [depth, into],
+  'half-lap-t': [depth],
   'butt-corner': [
     { key: 'overlap', label: 'Runs to corner', kind: 'choice', options: whichPart },
     { key: 'fastener', label: 'Fastener', kind: 'text' },
@@ -411,7 +409,7 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
                 <LengthField
                   value={typeof v === 'number' ? v : undefined}
                   optional
-                  placeholder={typeof d === 'number' ? f(d) : fs.key === 'at' ? '(not set)' : ''}
+                  placeholder={typeof d === 'number' ? f(d) : ''}
                   onCommit={(x) => updateJoint(id, { [fs.key]: x })}
                 />
               </Row>
@@ -458,7 +456,14 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
           }
         }
       })}
-      <p className="hint">Empty fields use the default shown in grey.</p>
+      {typeof defaults.at === 'number' && 'host' in joint && (
+        <Row label="Location">
+          <span className="readout">
+            {f(defaults.at)} from end A of {name(joint.host)}
+          </span>
+        </Row>
+      )}
+      <p className="hint">Empty fields use the default shown in grey. Location comes from where the parts sit.</p>
       {result && result.features.length > 0 && (
         <>
           <h3>Cuts</h3>

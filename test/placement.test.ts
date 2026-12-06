@@ -95,10 +95,10 @@ describe.each(['side-table.json', 'bookcase.json'])('joint suggestions for %s', 
 describe('suggestJoints', () => {
   const geo = geometries('side-table.json');
 
-  it('reports the location on the host for T joints', () => {
+  it('describes T joints and which face they go into', () => {
     const c = suggestJoints(geo.get('apron-f')!, geo.get('leg-fl')!);
     expect(c.description).toBe("Front apron's end A meets the face of Leg.");
-    expect(c.suggestions[1]!.joint).toMatchObject({ type: 'mortise-tenon', into: 'face', at: 20.75 });
+    expect(c.suggestions[1]!.joint).toEqual({ type: 'mortise-tenon', part: 'apron-f', end: 'endA', host: 'leg-fl', into: 'face' });
   });
 
   it('says when parts are apart', () => {

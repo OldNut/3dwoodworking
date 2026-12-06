@@ -54,7 +54,8 @@ export interface Placement {
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
 
-function mul(a: Mat3, b: Mat3): Mat3 {
+/** Matrix product a·b. */
+export function mul(a: Mat3, b: Mat3): Mat3 {
   const out: number[][] = [];
   for (let r = 0; r < 3; r++) {
     out.push([0, 1, 2].map((c) => a[r]![0] * b[0]![c]! + a[r]![1] * b[1]![c]! + a[r]![2] * b[2]![c]!));

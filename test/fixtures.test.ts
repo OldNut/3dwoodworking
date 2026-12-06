@@ -28,24 +28,38 @@ describe('side table fixture', () => {
 
   it('produces the expected cut list', () => {
     expect(rows(cutList)).toEqual([
-      { stock: '2x2 Pine', rows: ['4 | Leg | 1-1/2" × 1-1/2" × 23-1/4" | 2× mortise 1/4" × 2" × 1-1/16" deep'] },
+      { stock: '2x2 Pine', rows: ['4 | Leg | 1-1/2" × 1-1/2" × 23-1/4" | 2× mortise 1/4" × 2" × 13/16" deep at 20-3/4" from end A'] },
       {
         stock: '1x3 Poplar',
         rows: [
-          '2 | Front apron, Back apron | 3/4" × 2-1/2" × 15" | tenon 1/4" × 2" × 1" long, both ends',
-          '2 | Side apron | 3/4" × 2-1/2" × 13" | tenon 1/4" × 2" × 1" long, both ends',
+          '2 | Front apron, Back apron | 3/4" × 2-1/2" × 14-1/2" | tenon 1/4" × 2" × 3/4" long, both ends',
+          '2 | Side apron | 3/4" × 2-1/2" × 12-1/2" | tenon 1/4" × 2" × 3/4" long, both ends',
         ],
       },
       { stock: '1x10 Poplar', rows: ['2 | Top board | 3/4" × 8" × 18" | '] },
     ]);
-    expect(cutList.sections[1]!.totalLength).toBe(56);
+    expect(cutList.sections[1]!.totalLength).toBe(54);
+  });
+
+  it('warns when default 1" tenons would run into each other inside the legs', () => {
+    const project = loadProject(JSON.parse(readFileSync(new URL('../fixtures/side-table.json', import.meta.url), 'utf8')));
+    for (const j of project.joints) if (j.type === 'mortise-tenon') delete j.tenonLength;
+    const messages = solve(project).issues.map((i) => i.message);
+    expect(messages).toHaveLength(4);
+    expect(messages[0]).toBe('Tenons on Front apron and Side apron run into each other inside Leg. Shorten them or miter their ends.');
+  });
+
+  it('warns when joined parts are moved apart', () => {
+    const project = loadProject(JSON.parse(readFileSync(new URL('../fixtures/side-table.json', import.meta.url), 'utf8')));
+    project.parts.find((p) => p.id === 'leg-fr')!.position![0] += 3;
+    expect(solve(project).issues.map((i) => i.message)).toContain('Front apron and Leg no longer meet, but are still joined ("mt-f-r")');
   });
 
   it('changing the table size updates cut lengths, keeping the tenons', () => {
     const project = loadProject(JSON.parse(readFileSync(new URL('../fixtures/side-table.json', import.meta.url), 'utf8')));
     for (const p of project.parts) if (p.name === 'Front apron' || p.name === 'Back apron') p.length += 2;
     const apron = solve(project).parts.find((p) => p.part.id === 'apron-f')!;
-    expect(apron.cutLength).toBe(17);
+    expect(apron.cutLength).toBe(16.5);
   });
 });
 

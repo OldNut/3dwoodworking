@@ -54,7 +54,7 @@ const endName = (s: BoxSide) => (s === 'endA' ? 'end A' : s === 'endB' ? 'end B'
 const tidy = (x: number) => roundTo(x, 1 / 64) + 0;
 
 /** Distance from the host's end A to the nearest edge of a range along the host's length axis. */
-function atOnHost(host: Placement, lo: number, hi: number): number {
+export function atOnHost(host: Placement, lo: number, hi: number): number {
   const d1 = distanceFromEndA(host, lo);
   const d2 = distanceFromEndA(host, hi);
   return tidy(Math.max(0, Math.min(d1, d2)));
@@ -129,10 +129,7 @@ function tConnection(
 ): Connection {
   const end = side.side as 'endA' | 'endB';
   const into = hostKind === 'edge' ? 'edge' : 'face';
-  const hp = host.placement;
-  const ax = hp.lengthDir.axis;
-  const at = atOnHost(hp, lo[ax], hi[ax]);
-  const base = { part: joiner.id, end, host: host.id, into, at } as const;
+  const base = { part: joiner.id, end, host: host.id, into } as const;
   return {
     relation: 'touch',
     description: `${joiner.name}'s ${endName(end)} meets the ${hostKind} of ${host.name}.`,
@@ -203,12 +200,10 @@ function overlapConnection(
   }
   if (ea || eb) {
     const [joiner, end, host]: [PartGeometry, 'endA' | 'endB', PartGeometry] = ea ? [a, ea, b] : [b, eb!, a];
-    const hp = host.placement;
-    const at = atOnHost(hp, lo[hp.lengthDir.axis], hi[hp.lengthDir.axis]);
     return {
       relation: 'overlap',
       description: `${joiner.name}'s ${endName(end)} laps over ${host.name}.`,
-      suggestions: [{ label: 'Half-lap (T)', joint: { type: 'half-lap-t', part: joiner.id, end, host: host.id, at } }],
+      suggestions: [{ label: 'Half-lap (T)', joint: { type: 'half-lap-t', part: joiner.id, end, host: host.id } }],
     };
   }
   return {
@@ -217,7 +212,7 @@ function overlapConnection(
     suggestions: [
       {
         label: 'Half-lap (cross)',
-        joint: { type: 'half-lap-cross', a: { part: a.id, at: tidy(ra.near) }, b: { part: b.id, at: tidy(rb.near) } },
+        joint: { type: 'half-lap-cross', a: { part: a.id }, b: { part: b.id } },
       },
     ],
   };

@@ -1,7 +1,8 @@
 // Turns a project into solved parts: visible sizes + joint allowances → cut sizes.
 
 import { evaluateJoint, JOINT_NAMES, jointParts, type Feature, type JointResult, type ResolvedPart } from './joints/index.js';
-import type { Part, Project, Side } from './model.js';
+import type { Joint, Part, Project, Side } from './model.js';
+import { buildShapes, geometryIssues, jointLocation, visiblePlacements, type PartShape } from './shapes.js';
 import { fitsOnSheet, maxBoardLength, StockLibrary, type StockItem } from './stock.js';
 import { formatInches } from './units.js';
 
@@ -39,6 +40,8 @@ export interface SolvedProject {
   library: StockLibrary;
   parts: SolvedPart[];
   joints: Map<string, JointResult>;
+  /** Real shape of each part (body, tenons, cuts), for the 3D view. */
+  shapes: Map<string, PartShape>;
   issues: Issue[];
 }
 
@@ -69,6 +72,9 @@ export function solve(project: Project): SolvedProject {
     resolved.set(part.id, { part, stock, thickness: stock.thickness, width, length: part.length });
   }
 
+  const placed = new Set(project.parts.filter((p) => p.position !== undefined).map((p) => p.id));
+  const visible = visiblePlacements(project, library);
+
   // 2. Evaluate joints.
   const allowances = new Map<string, Partial<Record<Side, SideAllowance>>>();
   const features = new Map<string, Feature[]>();
@@ -95,7 +101,9 @@ export function solve(project: Project): SolvedProject {
     }
     if (refs.some((id) => !resolved.has(id))) continue; // that part already has an error
 
-    const result = evaluateJoint(joint, ctx);
+    const located = withLocation(joint, placed, visible);
+    const result = evaluateJoint(located, ctx);
+    if ('at' in located && located.at !== undefined) result.params.at = located.at;
     joints.set(joint.id, result);
     for (const w of result.warnings) issues.push({ level: 'warning', joint: joint.id, message: `${label}: ${w}` });
 
@@ -168,5 +176,35 @@ export function solve(project: Project): SolvedProject {
     });
   }
 
-  return { project, library, parts, joints, issues };
+  // 4. Shapes and checks that need to know where parts sit.
+  const allowanceMap = new Map(parts.map((p) => [p.part.id, p.allowances]));
+  const shapeInput = { project, library, allowances: allowanceMap, joints };
+  const shapeResult = buildShapes(shapeInput);
+  const names = (id: string) => resolved.get(id)?.part.name ?? id;
+  for (const { kind, ...gi } of geometryIssues(shapeInput, shapeResult, names)) {
+    // "Apart" only means something once both parts have been placed in 3D.
+    if (kind === 'apart' && !jointParts(project.joints.find((j) => j.id === gi.joint)!).every((id) => placed.has(id))) continue;
+    issues.push({ level: 'warning', ...gi });
+  }
+
+  return { project, library, parts, joints, shapes: shapeResult.shapes, issues };
+}
+
+/**
+ * Fill in where a joint sits along its host (for notes) from the 3D layout, when both parts have been placed
+ * and the joint doesn't give a location itself.
+ */
+function withLocation(joint: Joint, placed: Set<string>, visible: ReturnType<typeof visiblePlacements>): Joint {
+  if (!jointParts(joint).every((id) => placed.has(id))) return joint;
+  const loc = jointLocation(joint, visible);
+  if (!loc) return joint;
+  if (joint.type === 'half-lap-cross') {
+    return {
+      ...joint,
+      a: { ...joint.a, at: joint.a.at ?? loc.atA },
+      b: { ...joint.b, at: joint.b.at ?? loc.atB },
+    };
+  }
+  if ('at' in loc && 'host' in joint && joint.type !== 'groove') return { ...joint, at: joint.at ?? loc.at };
+  return joint;
 }

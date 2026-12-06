@@ -11,6 +11,8 @@ import {
   solve,
   StockLibrary,
   JOINT_NAMES,
+  followAnchors,
+  repairJointEnds,
   type Axis,
   type Joint,
   type JointDraft,
@@ -42,6 +44,8 @@ interface State {
   showCutList: boolean;
   /** Snap to other parts, the floor and a 1/16" grid while moving and resizing. */
   snapping: boolean;
+  /** See-through parts, to look at joinery inside other parts. */
+  xray: boolean;
   toolMode: ToolMode;
   /** Live, uncommitted change while dragging a resize handle. */
   preview: PartPreview | null;
@@ -62,6 +66,7 @@ interface State {
   fitView(): void;
   toggleCutList(): void;
   toggleSnapping(): void;
+  toggleXray(): void;
   setToolMode(mode: ToolMode): void;
   setPreview(preview: PartPreview | null): void;
   setSnapHits(ids: string[]): void;
@@ -87,6 +92,15 @@ export interface PartPreview {
 }
 
 const SNAP_KEY = 'woodcad:snapping';
+
+/**
+ * After parts were edited: put joints back on the right end if a part was flipped, then let the ends of
+ * parts joined to them follow (so aprons stretch when a leg moves).
+ */
+function afterPartEdit(before: Project, after: Project, ids: string[]): void {
+  repairJointEnds(after, ids);
+  followAnchors(before, after, ids);
+}
 
 function nextId(prefix: string, taken: Iterable<string>): string {
   const used = new Set(taken);
@@ -138,6 +152,7 @@ export const useStore = create<State>()((set, get) => ({
   showCutList: true,
   snapping: typeof localStorage === 'undefined' || localStorage.getItem(SNAP_KEY) !== 'off',
   toolMode: 'move',
+  xray: false,
   preview: null,
   snapHits: [],
   notice: null,
@@ -220,6 +235,10 @@ export const useStore = create<State>()((set, get) => ({
     set({ snapping });
   },
 
+  toggleXray() {
+    set({ xray: !get().xray });
+  },
+
   setToolMode(toolMode) {
     set({ toolMode });
   },
@@ -261,9 +280,11 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   updatePart(id, patch) {
+    const before = get().project;
     get().commit((d) => {
       const part = d.parts.find((p) => p.id === id);
       if (part) applyPatch(part, patch as Record<string, unknown>);
+      afterPartEdit(before, d, [id]);
     });
   },
 
@@ -312,6 +333,7 @@ export const useStore = create<State>()((set, get) => ({
         part.rotation = next.rotation;
         part.position = next.position;
       }
+      afterPartEdit(project, d, selection);
     });
   },
 

@@ -100,48 +100,42 @@
       "type": "dado",
       "part": "bottom",
       "end": "endA",
-      "host": "side-l",
-      "at": "3"
+      "host": "side-l"
     },
     {
       "id": "dado-bot-r",
       "type": "dado",
       "part": "bottom",
       "end": "endB",
-      "host": "side-r",
-      "at": "3"
+      "host": "side-r"
     },
     {
       "id": "dado-s1-l",
       "type": "dado",
       "part": "shelf-1",
       "end": "endA",
-      "host": "side-l",
-      "at": "13-1/2"
+      "host": "side-l"
     },
     {
       "id": "dado-s1-r",
       "type": "dado",
       "part": "shelf-1",
       "end": "endB",
-      "host": "side-r",
-      "at": "13-1/2"
+      "host": "side-r"
     },
     {
       "id": "dado-s2-l",
       "type": "dado",
       "part": "shelf-2",
       "end": "endA",
-      "host": "side-l",
-      "at": "24"
+      "host": "side-l"
     },
     {
       "id": "dado-s2-r",
       "type": "dado",
       "part": "shelf-2",
       "end": "endB",
-      "host": "side-r",
-      "at": "24"
+      "host": "side-r"
     },
     {
       "id": "groove-l",

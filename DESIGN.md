@@ -217,8 +217,15 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
    Done: `npm run dev` opens it at http://localhost:5173. Saving writes the file directly in Chrome/Edge;
    Safari and Firefox download it instead (native dialogs come with the desktop build). Joints don't yet follow
    when a part is moved away; that's the "anchored ends" work in milestone 3.
-3. **Joint geometry + anchored ends.** Tenons, mortises, dados, laps, miters shown in 3D; moving a leg resizes its aprons.
+3. ✅ **Joint geometry + anchored ends.** Tenons, mortises, dados, laps, miters shown in 3D; moving a leg resizes its aprons.
    Also: warn when two tenons meet inside a leg (e.g. 1" tenons from two sides of a 1½" leg), and suggest mitering their ends.
+   Done: part shapes are built in `src/core/shapes.ts` (boxes and prisms) and turned into solids with manifold-3d;
+   the 3D view shows them, with an X-ray mode (X) to see the joinery inside. A joined end follows its host when the
+   host moves (cascading), and a joint's location along its host is worked out from where the parts sit, so it no
+   longer needs typing. Warnings for tenons that collide and for joined parts that no longer meet.
+   Limits for now: a host moved sideways (not along the joined part) doesn't drag the part along; the "no longer
+   meet" warning covers it. Joined parts update when you release the drag, not during it. Miters are drawn at 45°
+   whatever the angle setting. Grooves are cut only as long as the panel is.
 4. **Drawing + print.** 3-view + isometric SVG sheet, printable cut list. Templates (table base, box).
 5. **Desktop package.** Tauri build for macOS, native file dialogs, recent files.
 6. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
