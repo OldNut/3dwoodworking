@@ -85,6 +85,8 @@ export const useAssistant = create<AssistantState>()((set, get) => {
         entries: [...get().entries, { kind: 'user', text }, { kind: 'assistant', text: '', steps: [], done: false }],
       });
       abort = new AbortController();
+      // Hand edits wait while Claude works, so its result never has to be thrown away.
+      useStore.getState().setLocked(true);
       try {
         const result = await getAssistant(get()).send(
           text,
@@ -98,6 +100,7 @@ export const useAssistant = create<AssistantState>()((set, get) => {
         );
         let summary: string[] | undefined;
         let applied: Project | undefined;
+        useStore.getState().setLocked(false);
         if (result.changes) {
           const store = useStore.getState();
           if (store.project !== project) {
@@ -113,6 +116,7 @@ export const useAssistant = create<AssistantState>()((set, get) => {
       } catch (err) {
         patchLast(() => ({ done: true, error: (err as Error).message }));
       } finally {
+        useStore.getState().setLocked(false);
         abort = null;
         set({ busy: false });
       }

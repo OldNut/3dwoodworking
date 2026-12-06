@@ -217,7 +217,9 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
    Done: `npm test` runs the checks; `npm run cutlist -- fixtures/side-table.json` prints a cut list.
 2. ✅ **3D viewport.** Add/move/rotate parts, snapping, select two parts → create joint, inspector panel. Save/open.
    Done: `npm run dev` opens it at http://localhost:5173. Saving writes the file directly in Chrome/Edge;
-   Safari and Firefox download it instead (native dialogs come with the desktop build). Joints don't yet follow
+   Safari and Firefox download it instead (native dialogs come with the desktop build). The open file is
+   remembered across reloads (its handle is kept in IndexedDB). Mouse, as in Tinkercad: left-drag a part to slide it
+   across the floor plane, left-drag empty space to box-select, right-drag orbits, middle-drag pans, the wheel zooms. Joints don't yet follow
    when a part is moved away; that's the "anchored ends" work in milestone 3.
 3. ✅ **Joint geometry + anchored ends.** Tenons, mortises, dados, laps, miters shown in 3D; moving a leg resizes its aprons.
    Also: warn when two tenons meet inside a leg (e.g. 1" tenons from two sides of a 1½" leg), and suggest mitering their ends.
@@ -382,7 +384,7 @@ are still worked out by the core, so the AI can't make the arithmetic wrong.
   back to Claude so it can fix them before replying.
 - The finished change is applied as **one undo step**, with a short list of what changed and an Undo button. (This
   replaced the planned preview/accept step: the 3D view and cut list already show the result, and Undo is the same
-  as Reject.) If you edit the project by hand while Claude is working, your edit wins and Claude's isn't applied.
+  as Reject.) While Claude is working, editing is paused (you can still look around and select), so its change always applies cleanly.
 - The conversation continues across requests (New conversation starts over); a failed or stopped request is left
   out of it.
 - Model: Claude Opus 5.5 by default, Claude Sonnet 5.5 as the faster, cheaper choice, high effort, streaming, with

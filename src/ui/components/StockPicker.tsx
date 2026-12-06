@@ -12,6 +12,7 @@ const TABS: Array<[StockCategory, string]> = [
 export function StockPicker() {
   const project = useStore((s) => s.project);
   const addPart = useStore((s) => s.addPart);
+  const locked = useStore((s) => s.locked);
   const [tab, setTab] = useState<StockCategory>('s4s');
   const items = new StockLibrary(project.stock).all().filter((s) => s.category === tab);
 
@@ -28,7 +29,7 @@ export function StockPicker() {
       <ul className="stock-list">
         {items.map((s) => (
           <li key={s.id}>
-            <button className="stock-item" onClick={() => addPart(s.id)} title={`Add a ${s.name}`}>
+            <button className="stock-item" disabled={locked} onClick={() => addPart(s.id)} title={`Add a ${s.name}`}>
               <span className="stock-name">{s.name}</span>
               <span className="stock-size">
                 {s.width !== undefined

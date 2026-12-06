@@ -85,11 +85,14 @@ interface State {
   notice: string | null;
   /** What the right-hand column shows. */
   rightTab: 'inspector' | 'assistant';
+  /** The assistant is working on the project: hand edits wait until it's done (the camera still moves). */
+  locked: boolean;
 
   commit(change: (draft: Project) => void): void;
   /** Replace the project's contents as one undo step (e.g. the assistant's edits). */
   applyProject(project: Project): void;
   setRightTab(tab: 'inspector' | 'assistant'): void;
+  setLocked(locked: boolean): void;
   replaceProject(project: Project, fileName: string | null): void;
   undo(): void;
   redo(): void;
@@ -217,9 +220,11 @@ export const useStore = create<State>()((set, get) => ({
   snapHits: [],
   notice: null,
   rightTab: 'inspector',
+  locked: false,
 
   commit(change) {
-    const { project, past } = get();
+    const { project, past, locked } = get();
+    if (locked) return; // the assistant is working on it
     const draft = structuredClone(project);
     change(draft);
     set({ project: draft, past: [...past, project].slice(-HISTORY_LIMIT), future: [], dirty: true });
@@ -239,7 +244,12 @@ export const useStore = create<State>()((set, get) => ({
     set({ rightTab: tab });
   },
 
+  setLocked(locked) {
+    set({ locked, preview: null, snapHits: [] });
+  },
+
   replaceProject(project, fileName) {
+    if (get().locked) return;
     set({
       project,
       past: [],
@@ -255,7 +265,8 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   undo() {
-    const { past, project, future } = get();
+    const { past, project, future, locked } = get();
+    if (locked) return;
     const prev = past.at(-1);
     if (!prev) return;
     set({ project: prev, past: past.slice(0, -1), future: [project, ...future], dirty: true });
@@ -263,7 +274,8 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   redo() {
-    const { past, project, future } = get();
+    const { past, project, future, locked } = get();
+    if (locked) return;
     const next = future[0];
     if (!next) return;
     set({ project: next, past: [...past, project], future: future.slice(1), dirty: true });

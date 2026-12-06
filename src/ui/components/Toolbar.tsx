@@ -1,5 +1,5 @@
 import { useStore } from '../store.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EXAMPLES, newFromTemplate, newProject, openProject, saveProject } from '../actions.js';
 import { TemplateDialog } from './TemplateDialog.js';
 
@@ -7,8 +7,9 @@ export function Toolbar() {
   const name = useStore((s) => s.project.name);
   const fileName = useStore((s) => s.fileName);
   const dirty = useStore((s) => s.dirty);
-  const canUndo = useStore((s) => s.past.length > 0);
-  const canRedo = useStore((s) => s.future.length > 0);
+  const locked = useStore((s) => s.locked);
+  const canUndo = useStore((s) => s.past.length > 0 && !s.locked);
+  const canRedo = useStore((s) => s.future.length > 0 && !s.locked);
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
   const fitView = useStore((s) => s.fitView);
@@ -17,13 +18,19 @@ export function Toolbar() {
   const setShowPrint = useStore((s) => s.setShowPrint);
   const [templateOpen, setTemplateOpen] = useState(false);
 
+  useEffect(() => {
+    document.title = `${fileName ?? name}${dirty ? ' •' : ''} — WoodCAD`;
+  }, [name, fileName, dirty]);
+
   return (
     <header className="toolbar">
       <span className="brand">WoodCAD</span>
       <div className="group">
-        <button onClick={newProject}>New</button>
-        <button onClick={() => setTemplateOpen(true)}>Template…</button>
-        <button onClick={openProject} title="⌘O">
+        <button onClick={newProject} disabled={locked}>New</button>
+        <button onClick={() => setTemplateOpen(true)} disabled={locked}>
+          Template…
+        </button>
+        <button onClick={openProject} title="⌘O" disabled={locked}>
           Open…
         </button>
         <button onClick={() => saveProject(false)} title="⌘S">
@@ -34,6 +41,7 @@ export function Toolbar() {
         </button>
         <select
           className="examples"
+          disabled={locked}
           value=""
           onChange={(e) => {
             const ex = EXAMPLES.find((x) => x.id === e.target.value);
@@ -69,12 +77,9 @@ export function Toolbar() {
           Print…
         </button>
       </div>
-      <span className="title">
-        {name}
-        <span className="file">
-          {fileName ? ` — ${fileName}` : ''}
-          {dirty ? ' •' : ''}
-        </span>
+      <span className="title" title={`${name}${fileName ? ` — saved as ${fileName}` : ' — not saved to a file yet'}`}>
+        {fileName ?? 'Not saved yet'}
+        {dirty && fileName && <span className="file"> • edited</span>}
       </span>
       {templateOpen && (
         <TemplateDialog

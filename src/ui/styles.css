@@ -144,6 +144,9 @@ p {
 }
 .toolbar .title {
   margin-left: auto;
+  min-width: 7em;
+  flex-shrink: 0;
+  max-width: 30%;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -217,6 +220,7 @@ p {
 .viewport-hint {
   position: absolute;
   left: 10px;
+  right: 140px; /* clear of the axis widget */
   bottom: 8px;
   color: var(--muted);
   font-size: 11px;
@@ -356,7 +360,7 @@ p {
   flex-direction: column;
   overflow: hidden;
 }
-.assistant {
+.assistant-panel {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -812,4 +816,20 @@ button.primary:hover:not(:disabled) {
   margin-top: 16px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
+}
+
+/* The box drawn by a left-drag on empty space. */
+.marquee {
+  position: absolute;
+  border: 1px solid #1c5fd4;
+  background: rgba(28, 95, 212, 0.08);
+  pointer-events: none;
+}
+
+fieldset.locked {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  opacity: 0.6;
 }

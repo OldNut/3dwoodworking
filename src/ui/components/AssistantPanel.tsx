@@ -96,7 +96,7 @@ function Chat({ onSettings }: { onSettings: () => void }) {
   };
 
   return (
-    <div className="assistant">
+    <div className="assistant-panel">
       <div className="assistant-head">
         <button onClick={newConversation} disabled={!entries.length}>
           New conversation

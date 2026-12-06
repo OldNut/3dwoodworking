@@ -15,7 +15,55 @@ type PickerWindow = Window & {
 
 const pickerTypes = [{ description: 'WoodCAD project', accept: { 'application/json': ['.json'] } }];
 
-let currentHandle: FileHandle | null = null;
+interface StoredHandle extends FileHandle {
+  queryPermission?(opts: { mode: 'readwrite' }): Promise<PermissionState>;
+  requestPermission?(opts: { mode: 'readwrite' }): Promise<PermissionState>;
+}
+
+let currentHandle: StoredHandle | null = null;
+
+// The open file's handle is kept in IndexedDB, so Save still writes to the same file after the page reloads
+// (the project itself comes back from the autosave).
+const DB = 'woodcad';
+const STORE = 'handles';
+
+function withStore<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') return resolve(undefined);
+    const open = indexedDB.open(DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(STORE);
+    open.onerror = () => resolve(undefined);
+    open.onsuccess = () => {
+      try {
+        const req = run(open.result.transaction(STORE, mode).objectStore(STORE));
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(undefined);
+      } catch {
+        resolve(undefined);
+      }
+    };
+  });
+}
+
+function rememberHandle(handle: StoredHandle | null) {
+  currentHandle = handle;
+  void withStore<unknown>('readwrite', (s) => (handle ? s.put(handle, 'current') : s.delete('current')) as IDBRequest<unknown>);
+}
+
+/** The handle from before a reload, if it's for the file the project came from. */
+async function restoredHandle(fileName: string | null): Promise<StoredHandle | null> {
+  if (currentHandle || !fileName) return currentHandle;
+  const h = await withStore<StoredHandle>('readonly', (s) => s.get('current'));
+  if (!h || h.name !== fileName) return null;
+  // Chrome asks once per visit before writing to a remembered file.
+  const ok = (await h.queryPermission?.({ mode: 'readwrite' })) === 'granted' || (await h.requestPermission?.({ mode: 'readwrite' })) === 'granted';
+  if (!ok) return null;
+  currentHandle = h;
+  return h;
+}
+
+/** Whether Save can write over the file (Chrome, Edge) or only download a copy (Safari, Firefox, the Claude app). */
+export const canSaveInPlace = typeof window !== 'undefined' && 'showSaveFilePicker' in window;
 
 function isAbort(e: unknown) {
   return e instanceof DOMException && e.name === 'AbortError';
@@ -27,7 +75,7 @@ export async function openProjectFile(): Promise<{ text: string; name: string } 
     try {
       const [handle] = await w.showOpenFilePicker({ types: pickerTypes, multiple: false });
       if (!handle) return null;
-      currentHandle = handle;
+      rememberHandle(handle);
       const file = await handle.getFile();
       return { text: await file.text(), name: handle.name };
     } catch (e) {
@@ -41,25 +89,30 @@ export async function openProjectFile(): Promise<{ text: string; name: string } 
     input.accept = '.json,application/json';
     input.onchange = async () => {
       const file = input.files?.[0];
-      currentHandle = null;
+      rememberHandle(null);
       resolve(file ? { text: await file.text(), name: file.name } : null);
     };
     input.click();
   });
 }
 
-/** Save the text. Returns the file name used, or null if cancelled. */
-export async function saveProjectFile(text: string, suggestedName: string, saveAs: boolean): Promise<string | null> {
+/**
+ * Save the text: over the current file if there is one (and not Save As), else to a file you pick. Without the
+ * File System Access API it downloads a copy. Returns the file name used, or null if cancelled.
+ */
+export async function saveProjectFile(text: string, suggestedName: string, saveAs: boolean, currentName: string | null): Promise<string | null> {
   const w = window as PickerWindow;
   if (w.showSaveFilePicker) {
     try {
-      if (saveAs || !currentHandle) {
-        currentHandle = await w.showSaveFilePicker({ suggestedName, types: pickerTypes });
+      let handle = saveAs ? null : await restoredHandle(currentName);
+      if (!handle) {
+        handle = await w.showSaveFilePicker({ suggestedName, types: pickerTypes });
+        rememberHandle(handle);
       }
-      const writable = await currentHandle.createWritable();
+      const writable = await handle.createWritable();
       await writable.write(text);
       await writable.close();
-      return currentHandle.name;
+      return handle.name;
     } catch (e) {
       if (isAbort(e)) return null;
       throw e;
@@ -75,7 +128,7 @@ export async function saveProjectFile(text: string, suggestedName: string, saveA
 }
 
 export function forgetFileHandle() {
-  currentHandle = null;
+  rememberHandle(null);
 }
 
 /** "Side table" → "side-table.json". */

@@ -10,6 +10,7 @@ import {
   hingeFrame,
   hingeParams,
   isAssembly,
+  pickItem,
   swingingParts,
   swingPoint,
   turnCenter,
@@ -87,6 +88,7 @@ export function Viewport() {
   const preview = useStore((s) => s.preview);
   const toolMode = useStore((s) => s.toolMode);
   const swing = useStore((s) => s.swing);
+  const locked = useStore((s) => s.locked);
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
@@ -157,7 +159,7 @@ export function Viewport() {
             faded={!!focusParts && !focusParts.has(item.geo.id)}
           />
         ))}
-        {moving.length > 0 && (
+        {moving.length > 0 && !locked && (
           <SelectionGizmo
             key={`gizmo:${selection.join()}`}
             items={items}
@@ -166,8 +168,10 @@ export function Viewport() {
             grouped={!single}
           />
         )}
-        {single && toolMode === 'move' && !single.swing && <ResizeHandles key={`resize:${single.geo.id}`} items={items} item={single} />}
-        <OrbitControls makeDefault />
+        {single && toolMode === 'move' && !single.swing && !locked && <ResizeHandles key={`resize:${single.geo.id}`} items={items} item={single} />}
+        {/* Like Tinkercad: right-drag orbits, middle-drag pans, the wheel zooms; left-drag is for parts and box select. */}
+        <OrbitControls makeDefault mouseButtons={{ LEFT: -1 as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }} />
+        <PointerTools items={items} />
         <CameraFit items={items} />
         <DevScene />
         <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
@@ -182,7 +186,7 @@ export function Viewport() {
       )}
       <div className="viewport-hint">
         {toolMode === 'move'
-          ? 'Drag arrows to move · drag dots to resize · Shift-click to add · double-click to go into an assembly'
+          ? 'Drag a part to slide it · drag empty space to box-select · right-drag orbits · middle-drag pans · wheel zooms'
           : 'Drag a ring to turn 90° · W to go back to Move'}
       </div>
     </div>
@@ -200,7 +204,8 @@ function ViewTools() {
   const project = useStore((s) => s.project);
   const groupSelection = useStore((s) => s.groupSelection);
   const ungroupSelection = useStore((s) => s.ungroupSelection);
-  const canUngroup = selection.some((id) => isAssembly(project, id));
+  const locked = useStore((s) => s.locked);
+  const canUngroup = !locked && selection.some((id) => isAssembly(project, id));
   return (
     <div className="view-tools">
       <button className={toolMode === 'move' ? 'on' : ''} onClick={() => setToolMode('move')} title="Move and resize (W)">
@@ -219,7 +224,7 @@ function ViewTools() {
       <span className="sep" />
       <button
         onClick={() => groupSelection()}
-        disabled={selection.length < 2}
+        disabled={locked || selection.length < 2}
         title={selection.length < 2 ? 'Shift-click two or more parts or assemblies, then Group (⌘G)' : 'Make the selection one assembly (⌘G)'}
       >
         Group
@@ -277,6 +282,11 @@ function PartMesh({ item, selected, faded }: { item: Item; selected: boolean; fa
       quaternion={pose.quaternion}
     >
       <mesh
+        onPointerDown={(e) => {
+          if (e.nativeEvent.button !== 0) return;
+          e.stopPropagation();
+          pressedPart = { id: geo.id, point: e.point.clone(), additive: e.shiftKey || e.metaKey };
+        }}
         onClick={onClick}
         onDoubleClick={(e) => {
           e.stopPropagation();
@@ -404,7 +414,11 @@ function SelectionGizmo({ items, moving, mode, grouped }: { items: Item[]; movin
             }
             follow();
           }}
+          onMouseDown={() => {
+            gizmoBusy = true;
+          }}
           onMouseUp={() => {
+            gizmoBusy = false;
             lastDragEnd = performance.now();
             finish();
           }}
@@ -412,6 +426,170 @@ function SelectionGizmo({ items, moving, mode, grouped }: { items: Item[]; movin
       )}
     </>
   );
+}
+
+// ---- Left-drag: slide parts across the floor plane, or draw a box to select ----------------
+
+/** The part under the last left press (set by the part itself), so a drag that starts there moves it. */
+let pressedPart: { id: string; point: THREE.Vector3; additive: boolean } | null = null;
+/** A move/turn gizmo handle is being dragged. */
+let gizmoBusy = false;
+
+const DRAG_START_PIXELS = 4;
+
+function PointerTools({ items }: { items: Item[] }) {
+  const get = useThree((s) => s.get);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  useEffect(() => {
+    const el = get().gl.domElement;
+    const ndcOf = (ev: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      return new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    };
+
+    const onDown = (down: PointerEvent) => {
+      if (down.button !== 0) return;
+      let mode: 'pending' | 'part' | 'box' | 'none' = 'pending';
+      let slide: ReturnType<typeof startSlide> = null;
+      let box: HTMLDivElement | null = null;
+
+      const decide = () => {
+        const orbit = get().controls as OrbitControlsImpl | null;
+        const st = useStore.getState();
+        // A gizmo or resize-dot drag, or the assistant at work: leave it alone.
+        if (gizmoBusy || orbit?.enabled === false || st.locked) return 'none';
+        if (pressedPart) {
+          slide = startSlide(pressedPart);
+          return slide ? 'part' : 'none';
+        }
+        box = document.createElement('div');
+        box.className = 'marquee';
+        el.parentElement?.appendChild(box);
+        return 'box';
+      };
+
+      const onMove = (ev: PointerEvent) => {
+        if (mode === 'pending') {
+          if (Math.hypot(ev.clientX - down.clientX, ev.clientY - down.clientY) < DRAG_START_PIXELS) return;
+          mode = decide();
+        }
+        if (mode === 'part' && slide) slide.move(ev);
+        if (mode === 'box' && box) {
+          const r = el.getBoundingClientRect();
+          const [x0, x1] = [down.clientX, ev.clientX].sort((a, b) => a - b) as [number, number];
+          const [y0, y1] = [down.clientY, ev.clientY].sort((a, b) => a - b) as [number, number];
+          Object.assign(box.style, { left: `${x0 - r.left}px`, top: `${y0 - r.top}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+        }
+      };
+
+      const onUp = (up: PointerEvent) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        pressedPart = null;
+        if (mode === 'part' && slide) slide.finish();
+        if (mode === 'box') {
+          box?.remove();
+          selectInBox(down, up, down.shiftKey || down.metaKey);
+        }
+        if (mode === 'part' || mode === 'box') lastDragEnd = performance.now();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    /** Start sliding the pressed part (selecting it first if it isn't). Returns null if nothing can move. */
+    const startSlide = (pressed: NonNullable<typeof pressedPart>) => {
+      let st = useStore.getState();
+      if (!expandItems(st.project, st.selection).includes(pressed.id)) {
+        st.clickPart(pressed.id, pressed.additive);
+        st = useStore.getState();
+      }
+      const ids = new Set(expandItems(st.project, st.selection));
+      const moving = itemsRef.current.filter((i) => ids.has(i.geo.id));
+      if (!moving.length) return null;
+      const otherItems = itemsRef.current.filter((i) => !ids.has(i.geo.id));
+      const others = otherItems.map((i) => i.geo.placement.box);
+      const box: Box = {
+        min: [0, 1, 2].map((a) => Math.min(...moving.map((i) => i.geo.placement.box.min[a]!))) as Vec3,
+        max: [0, 1, 2].map((a) => Math.max(...moving.map((i) => i.geo.placement.box.max[a]!))) as Vec3,
+      };
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -pressed.point.y);
+      const raycaster = new THREE.Raycaster();
+      const hit = new THREE.Vector3();
+      let delta: Vec3 = [0, 0, 0];
+
+      const place = () => {
+        for (const i of moving) {
+          const g = groupRefs.get(i.geo.id);
+          const pose = restingPose.get(i.geo.id);
+          if (g && pose) g.position.copy(pose.position).add(new THREE.Vector3(...delta));
+        }
+      };
+      return {
+        move(ev: PointerEvent) {
+          const { camera, size } = get();
+          raycaster.setFromCamera(ndcOf(ev), camera);
+          if (!raycaster.ray.intersectPlane(plane, hit)) return;
+          let dx = hit.x - pressed.point.x;
+          let dz = hit.z - pressed.point.z;
+          const s = useStore.getState();
+          if (s.snapping) {
+            dx = roundTo(dx, GRID);
+            dz = roundTo(dz, GRID);
+            const moved: Box = { min: [box.min[0] + dx, box.min[1], box.min[2] + dz], max: [box.max[0] + dx, box.max[1], box.max[2] + dz] };
+            const tol = SNAP_PIXELS * worldPerPixel(camera, size.height, hit);
+            const { offset, hits } = snapBox(moved, others, tol);
+            dx += offset[0];
+            dz += offset[2];
+            s.setSnapHits(hits.filter((h) => h !== FLOOR).map((h) => otherItems[h]!.geo.id));
+          }
+          delta = [tidy(dx), 0, tidy(dz)];
+          place();
+        },
+        finish() {
+          const s = useStore.getState();
+          s.setSnapHits([]);
+          const d = delta;
+          delta = [0, 0, 0];
+          place();
+          if (d.some((x) => Math.abs(x) > 1e-6)) s.moveSelection(d);
+        },
+      };
+    };
+
+    /** Select the parts (or their assemblies) lying wholly inside the dragged box. */
+    const selectInBox = (a: PointerEvent, b: PointerEvent, additive: boolean) => {
+      const { camera } = get();
+      const r = el.getBoundingClientRect();
+      const [x0, x1] = [a.clientX, b.clientX].sort((p, q) => p - q) as [number, number];
+      const [y0, y1] = [a.clientY, b.clientY].sort((p, q) => p - q) as [number, number];
+      const inside = new Set<string>();
+      for (const i of itemsRef.current) {
+        const { min, max } = i.geo.placement.box;
+        const ok = [0, 1, 2, 3, 4, 5, 6, 7].every((k) => {
+          const v = new THREE.Vector3(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).project(camera);
+          if (v.z > 1) return false; // behind the camera
+          const x = r.left + ((v.x + 1) / 2) * r.width;
+          const y = r.top + ((1 - v.y) / 2) * r.height;
+          return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        });
+        if (ok) inside.add(i.geo.id);
+      }
+      const st = useStore.getState();
+      const picked = new Set<string>();
+      for (const id of inside) {
+        const item = pickItem(st.project, id, st.focus);
+        if (expandItems(st.project, [item]).every((p) => inside.has(p))) picked.add(item);
+      }
+      st.select(additive ? [...new Set([...st.selection, ...picked])] : [...picked]);
+    };
+
+    el.addEventListener('pointerdown', onDown);
+    return () => el.removeEventListener('pointerdown', onDown);
+  }, [get]);
+  return null;
 }
 
 // ---- Resize -------------------------------------------------------------------

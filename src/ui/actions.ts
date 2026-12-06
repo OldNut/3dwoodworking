@@ -4,7 +4,9 @@ import bookcase from '../../fixtures/bookcase.json';
 import cabinet from '../../fixtures/cabinet.json';
 import sideTable from '../../fixtures/side-table.json';
 import { loadProject, parseProject, ProjectLoadError, serializeProject, type Project } from '../core/index.js';
-import { fileNameFor, forgetFileHandle, openProjectFile, saveProjectFile } from './files.js';
+import { canSaveInPlace, fileNameFor, forgetFileHandle, openProjectFile, saveProjectFile } from './files.js';
+
+let toldAboutDownloads = false;
 import { emptyProject, useStore } from './store.js';
 
 function okToDiscard(): boolean {
@@ -41,8 +43,16 @@ export async function openProject() {
 export async function saveProject(saveAs: boolean) {
   const { project, fileName, markSaved } = useStore.getState();
   try {
-    const name = await saveProjectFile(serializeProject(project), fileName ?? fileNameFor(project.name), saveAs);
-    if (name) markSaved(name);
+    const name = await saveProjectFile(serializeProject(project), fileName ?? fileNameFor(project.name), saveAs, fileName);
+    if (!name) return;
+    markSaved(name);
+    if (!canSaveInPlace && !toldAboutDownloads) {
+      toldAboutDownloads = true;
+      window.alert(
+        `Saved a copy of ${name} to your Downloads folder.\n\nThis browser can't save over a file, so each Save downloads a new copy. ` +
+          'In Chrome or Edge, Save writes to the same file every time, and the desktop app will too.',
+      );
+    }
   } catch (e) {
     window.alert(`Couldn't save: ${String(e)}`);
   }

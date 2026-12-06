@@ -2,6 +2,8 @@ import { useState } from 'react';
 import {
   assemblyOf,
   expandItems,
+  boxCenter,
+  type Box,
   HINGE_KINDS,
   HINGE_MOUNTINGS,
   HINGE_NAMES,
@@ -52,6 +54,7 @@ export function Inspector() {
 
 function InspectorBody() {
   const selection = useStore((s) => s.selection);
+  const locked = useStore((s) => s.locked);
   const selectedJoint = useStore((s) => s.selectedJoint);
   const solved = useSolved();
 
@@ -74,7 +77,15 @@ function InspectorBody() {
   } else {
     body = <ProjectPanel solved={solved} />;
   }
-  return <>{body}</>;
+  if (!locked) return <>{body}</>;
+  return (
+    <>
+      <p className="notice">Claude is working on the project. You can look around and select; editing waits until it's done.</p>
+      <fieldset className="locked" disabled>
+        {body}
+      </fieldset>
+    </>
+  );
 }
 
 // ---- Nothing selected ------------------------------------------------------
@@ -418,7 +429,10 @@ function PartInspector({ id, solved }: { id: string; solved: SolvedProject }) {
         </>
       )}
 
-      <p className="hint">Shift-click more parts to select them too: two that touch can be joined, and any number can be grouped (⌘G).</p>
+      <p className="hint">
+        Shift-click more parts to select them too: two that touch can be joined, a door or lid can be hinged on a case part or the
+        case, and any number can be grouped (⌘G).
+      </p>
       <div className="button-row spaced">
         <button onClick={duplicateSelection}>Duplicate</button>
         <button className="danger" onClick={deleteSelection}>
@@ -521,6 +535,7 @@ function ConnectItemsPanel({ ids, solved }: { ids: [string, string]; solved: Sol
     ? pairs[0]!.suggestions.map((s) => s.label).filter((label) => pairs.every((p) => p.suggestions.some((s) => s.label === label)))
     : [];
   const applyAll = (label: string) => addJoints(pairs.map((p) => p.suggestions.find((s) => s.label === label)!.joint));
+  const hinges = hingeChoices(solved, ids);
 
   return (
     <>
@@ -564,8 +579,55 @@ function ConnectItemsPanel({ ids, solved }: { ids: [string, string]; solved: Sol
           </ul>
         </>
       )}
+      {hinges.length > 0 && (
+        <>
+          <h3>Hinge</h3>
+          <div className="suggestions">
+            {hinges.map((h) => (
+              <button key={h.label} onClick={() => addJoints([h.joint])}>
+                {h.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </>
   );
+}
+
+/**
+ * A door (one part) and a case (an assembly): the case parts it could swing on, nearest first, labelled with
+ * which side of the door they are on so "Side" and "Side" can be told apart.
+ */
+function hingeChoices(solved: SolvedProject, ids: [string, string]): Array<{ label: string; joint: JointDraft }> {
+  const project = solved.project;
+  const doorId = ids.find((id) => !isAssembly(project, id));
+  const caseId = ids.find((id) => id !== doorId);
+  if (!doorId || !caseId) return [];
+  const door = geometryOf(solved, doorId);
+  if (!door) return [];
+  const d = door.placement.box;
+  const dc = boxCenter(d);
+  const gap = (b: Box) => Math.hypot(...[0, 1, 2].map((i) => Math.max(0, b.min[i]! - d.max[i]!, d.min[i]! - b.max[i]!)));
+  const near = expandItems(project, [caseId])
+    .map((id) => geometryOf(solved, id))
+    .filter((g): g is PartGeometry => !!g)
+    .map((g) => ({ g, gap: gap(g.placement.box) }))
+    .sort((a, b) => a.gap - b.gap);
+  // Among the parts close by, the likely ones sit at an edge of the door (a side, the top), not behind its middle.
+  const t = door.placement.thicknessDir.axis;
+  const offEdge = (g: PartGeometry) => {
+    const c = boxCenter(g.placement.box);
+    return Math.min(...[0, 1, 2].filter((a) => a !== t).flatMap((a) => [Math.abs(c[a]! - d.min[a]!), Math.abs(c[a]! - d.max[a]!)]));
+  };
+  const close = near.filter((n) => n.gap <= 1).sort((a, b) => offEdge(a.g) - offEdge(b.g));
+  return (close.length ? close : near.slice(0, 2)).slice(0, 4).map(({ g }) => {
+    const c = boxCenter(g.placement.box);
+    const dx = c[0] - dc[0];
+    const dy = c[1] - dc[1];
+    const where = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'bottom' : 'top';
+    return { label: `${door.name} swings on ${g.name}${g.name.toLowerCase().includes(where) ? '' : ` (${where})`}`, joint: hingeDraft(door, g) };
+  });
 }
 
 // ---- A joint -------------------------------------------------------------------
