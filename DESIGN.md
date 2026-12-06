@@ -1,0 +1,263 @@
+# Woodworking CAD — Design Document (draft 1)
+
+A simple 3D design tool for hobby woodworkers. You build with **boards, not solids**,
+and you connect them with **joints that know how they change a board's cut length**.
+It produces a **cut list** and an **overall drawing** to print for the shop.
+
+---
+
+## 1. Goals and non-goals
+
+**Version 1 goals**
+- Place stock from a lumber library (a nominal 1x3 is really ¾" × 2½"); usually you set only the length.
+- Connect parts with joints: butt, mortise & tenon, half-lap, miter, dado, rabbet, groove.
+- Joints automatically work out each part's **cut length** from the **visible** design.
+- Cover both frames/tables (legs, rails, stretchers) and boxes/casework (panels, plywood).
+- Output: a printable cut list and a printable overall drawing (3 views + isometric, overall dimensions).
+- Save and open project files on disk.
+
+**Not in version 1**
+- Dovetails and box/finger joints (planned for later).
+- Export (STL/STEP/SketchUp/DXF), CNC output.
+- Cut-optimization layout (fitting parts onto boards/sheets). This is a likely version 2 feature.
+- Curves, tapers, arbitrary angles beyond miters. Parts are rectangular boards set at 90° angles.
+- Wood-movement calculations, hardware libraries.
+
+---
+
+## 2. Platform decision
+
+**Recommendation: write it in web technology (TypeScript + Three.js) and package it as a desktop app with Tauri.**
+
+Why:
+- **Printing is the deciding factor.** Your output is paper. Browser engines are very good at
+  page layout, SVG line drawings, tables, and print/PDF with proper page sizes. Getting clean prints from
+  native desktop toolkits (Qt, Swing, etc.) takes much more work.
+- **3D stack:** Three.js is mature for viewing and picking. `manifold-3d` (WebAssembly) handles
+  reliable boolean cuts (mortises, dados, laps) when we need real geometry.
+- **Desktop feel:** Tauri gives a native window, native open/save dialogs, and a small app (~10 MB).
+  It needs a Rust toolchain only to build. Electron is the fallback if Tauri causes trouble.
+- **Development speed:** during development it also runs in a normal browser, which makes it quicker to iterate on.
+
+---
+
+## 3. Core concepts (data model)
+
+All internal measurements are in **inches, stored as decimal numbers**. They are shown and entered as
+fractions (default precision 1/32", rounded for display). Inputs accept `2-1/2`, `2 1/2`, `2.5`, `30"`, `2'6"`.
+Metric is planned for later; the model doesn't depend on units.
+
+### 3.1 Stock (lumber library)
+A stock item is a *kind* of material, not a specific board.
+
+| Field | Example |
+|---|---|
+| `id`, `name` | `pine-1x3`, "1x3 (pine/whitewood)" |
+| `category` | `construction` \| `s4s` \| `sheet` |
+| `nominal` | "1x3" |
+| `thickness`, `width` | 0.75, 2.5 (actual) |
+| `lengths` / sheet size | 6', 8', 10' / 48" × 96" |
+| `species` (optional) | Pine, Red Oak, Baltic Birch |
+
+Stock is assumed to be bought from a big-box store (Menards, Home Depot, Lowe's). That means fixed
+nominal sizes with known actual sizes, never random widths. Sizes always use nominal names ("1x3"), not quarter sizes.
+
+Built-in library to start from (you can edit it and add your own):
+
+- **`construction`:** framing lumber (SPF / pine / fir): 2x2, 2x3, 2x4, 2x6, 2x8, 2x10, 2x12, 4x4.
+  Actual: 2x = 1½" thick; widths 1½, 2½, 3½, 5½, 7¼, 9¼, 11¼; 4x4 = 3½ × 3½.
+  Lengths 8', 10', 12', 16'.
+- **`s4s`:** board shelf stock in species pine, poplar, red oak, maple (species is a property, the sizes are the same):
+  1x2, 1x3, 1x4, 1x6, 1x8, 1x10, 1x12 → ¾" thick; widths 1½, 2½, 3½, 5½, 7¼, 9¼, 11¼.
+  Also thin hobby boards, named as sold: 1/2x2 … 1/2x6 and 1/4x2 … 1/4x6 (thickness is actual; width follows the usual rule, e.g. 1/2x4 is ½ × 3½).
+  Lengths 2', 3', 4', 6', 8'.
+- **`sheet`:** plywood ¾" (actual 23/32"), ½" (15/32"), ¼" (7/32"); MDF ¾", ½", ¼".
+  Full sheets 4×8, plus 2×4 and 4×4 project panels.
+
+Actual sizes are the industry standard. You can change any entry if your store's stock measures differently.
+
+### 3.2 Part
+A single physical piece of wood.
+
+| Field | Notes |
+|---|---|
+| `name` | "Front apron", "Leg" |
+| `stockId` | where thickness and default width come from |
+| `width` | defaults to the stock width; can be changed (ripped stock, sheet-goods panels) |
+| `length` | **visible length**: the length you see in the assembled piece |
+| `transform` | position + rotation in 90° steps |
+| `grain` | runs along the length (default); for sheet goods, which direction is "length" |
+| `ends` | end A and end B, each with an optional joint reference |
+
+**Cut length is never entered by you; it is calculated:**
+
+```
+cutLength = visibleLength + allowance(end A) + allowance(end B)
+```
+
+Each joint supplies the allowance (positive = longer, e.g. a tenon; negative = shorter, e.g. a butted part
+that sits inside an outer dimension). For panels, the same rule applies to width (e.g. a panel in a groove).
+
+### 3.3 Joint
+A joint is a **relationship between two parts**, not a cut in a shape. It stores:
+- the two parts and which end/face/edge of each is involved,
+- the joint type and its parameters (filled in with sensible defaults, all editable),
+- the results it calculates: **length allowances** for each part and **features** (tenon, mortise
+  pocket, dado, rabbet, lap cut, miter angle) used for the 3D view, the drawing and cut list notes.
+
+Joints come in three shapes, depending on how the parts meet:
+
+| Arrangement | Example | Joint types |
+|---|---|---|
+| **End to face** (T) | apron into leg, shelf into side | butt, mortise & tenon, dado, T half-lap |
+| **Corner** (L, end to end) | box corner, picture frame | butt (pick which part overlaps), rabbet, miter, corner half-lap, corner bridle (later) |
+| **Cross** (X, mid to mid) | crossing stretchers | cross half-lap |
+| **Edge into groove** | box bottom, frame-and-panel | groove (panel fits into a slot) |
+
+### 3.4 Project
+`{ format: "woodcad-project", version: 1, name, units, stockLibrary overrides, parts[], joints[], settings }`,
+saved as a plain `.json` file (e.g. `side-table.json`). The `format` and `version` fields identify the file and
+allow the format to change later without breaking old projects. It's plain text, easy to read, and can be tracked with git.
+
+---
+
+## 4. How joints change lengths (version 1 rules)
+
+Definitions: **T_host / W_host** = the thickness/width of the receiving part in the direction the joining part enters.
+**T** = thickness of the part being joined.
+
+| Joint | Joining part | Host part | Defaults |
+|---|---|---|---|
+| **Butt (T)** | allowance 0 | — | optional fastener note (screws, pocket screws, dowels) |
+| **Butt (corner)** | overlapping part: 0; captured part: −T_overlap | — | you choose which part overlaps |
+| **Mortise & tenon (blind)** | +tenon length | mortise pocket, depth = tenon length + 1/16" | tenon thickness ≈ T/3, rounded to the nearest chisel size (¼, 5/16, ⅜, ½); tenon length ≈ ⅔ of host depth, max 1¼"; shoulders ¼" at top/bottom |
+| **Mortise & tenon (through)** | +host depth (+ optional proud amount) | through mortise | same as above |
+| **Dado** | +dado depth | dado slot, width = T | depth = ⅓ of T_host (¼" in ¾" stock) |
+| **Rabbet (corner)** | captured part: −(T_host − rabbet depth) | rabbet on host end, width = T | depth = ½ of T_host |
+| **Miter (corner)** | 0 (cut length measured long point to long point = outside dimension) | same | 45°; cut list notes "miter both ends" |
+| **Half-lap (corner / T / cross)** | corner: 0 (runs to the outside); T: +host width (laps across the host to its far edge); cross: 0 | each part loses ½ thickness over the width of the other | lap depth = ½ of the thinner part |
+| **Groove (panel)** | panel width/length + groove depth − 1/16" clearance on each captured edge | groove along the host's inside face | groove ¼" deep, as wide as the panel rounded up to 1/16" (¼" for ¼" plywood), set ¼" from the edge |
+
+**Key behavior:** if you change the visible size (e.g. make the table 2" wider), every apron's visible
+length updates and the joint allowances are added back on. Cut lengths are always correct and never edited by hand.
+
+---
+
+## 5. Placement and resizing (how you build things)
+
+Keep it simple and predictable, Tinkercad-style, instead of a full constraint solver.
+
+1. **Add part:** choose stock → it appears; you type a length (and width for panels/ripped stock).
+2. **Move/rotate:** drag on the grid with snapping to faces, edges and ends of other parts; rotate in 90° steps.
+   Numeric entry always available.
+3. **Connect:** select two touching parts → the app suggests valid joints for how they meet (T / L / X / edge)
+   → pick one → defaults applied, parameters editable in a side panel.
+4. **Attached ends:** when a part's end is joined to another part's face, that end is **anchored** to the face.
+   If both ends are anchored, the visible length is **calculated** from the gap between the two faces (move a leg and the apron stretches).
+   This one-way "spans between" rule covers most furniture without a general solver.
+5. **Templates (milestone 4):** "Table base" (4 legs + aprons, overall L×W×H, choice of joint) and
+   "Box/carcase" (W×H×D, material, corner joint, back/bottom in groove/rabbet). These are just generators that
+   create ordinary parts and joints, which you can then edit freely.
+
+---
+
+## 6. Outputs
+
+### Cut list (printable)
+- Grouped by stock, with identical parts merged: **Qty · Part · Stock · T × W × L (cut) · Notes**.
+- Notes come from joints: "tenon 1" both ends", "dado ¼" deep 3" from end", "miter 45° both ends".
+- Totals: linear feet per board size (big-box stores sell boards by the piece, not the board foot), and a sheet estimate for sheet goods (by simple area — real layout comes in version 2).
+- Fractions rounded to the nearest 1/32" (configurable 1/16").
+
+### Overall drawing (printable)
+- Front, side, top orthographic views + one isometric view on one sheet (US Letter, landscape).
+- Overall dimensions (width, depth, height) plus a few key dimensions you choose.
+- Hidden joinery shown as dashed lines (optional toggle).
+- Title block: project name, date, scale.
+- Made as SVG from the model (projection of box edges + joint features) → crisp lines on paper.
+
+Per-part shop drawings (one page per part, with mortise/tenon locations) are a natural next step but **not in version 1**.
+
+---
+
+## 7. Architecture
+
+```
+src/
+  core/          pure TypeScript, no UI — the heart of the app; unit-tested
+    units.ts       fraction parsing/formatting
+    stock.ts       library + lookup
+    model.ts       Project / Part / Joint types
+    joints/        one module per joint type: validate(), defaults(), allowances(), features()
+    solve.ts       anchored-end resolution → visible lengths → cut lengths
+    cutlist.ts     grouping, linear feet / sheet totals, notes
+  geometry/      part + features → meshes (Three.js; manifold-3d for boolean cuts)
+  drawing/       orthographic projection → SVG sheets
+  ui/            app shell, 3D viewport, part/joint inspector, stock picker (React)
+  print/         print layouts for cut list + drawing
+src-tauri/     desktop wrapper (file dialogs, window)
+```
+
+Principles:
+- **The core is the source of truth** and has no dependencies on rendering. Joints are pure functions of
+  (part A, part B, parameters) → (allowances, features). This makes them easy to test with real furniture examples.
+- 3D view and drawings are **calculated from** the core model and never edited directly.
+- Undo/redo by keeping snapshots of the project state (projects are small).
+
+Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for unit tests, Tauri 2.
+
+---
+
+## 8. Milestones
+
+1. ✅ **Core model + cut list (no 3D).** Units, stock library, parts, all version 1 joints' length math, cut list output.
+   Checked with test fixtures: a simple M&T side table and a dadoed plywood bookcase.
+   Done: `npm test` runs the checks; `npm run cutlist -- fixtures/side-table.json` prints a cut list.
+2. **3D viewport.** Add/move/rotate parts, snapping, select two parts → create joint, inspector panel. Save/open.
+3. **Joint geometry + anchored ends.** Tenons, mortises, dados, laps, miters shown in 3D; moving a leg resizes its aprons.
+   Also: warn when two tenons meet inside a leg (e.g. 1" tenons from two sides of a 1½" leg), and suggest mitering their ends.
+4. **Drawing + print.** 3-view + isometric SVG sheet, printable cut list. Templates (table base, box).
+5. **Desktop package.** Tauri build for macOS, native file dialogs, recent files.
+6. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
+   mortise-and-tenon aprons", "make it 2" wider and add a lower shelf") and an AI model (Claude) builds or edits the
+   model. The result is an ordinary project you keep editing by hand. See section 9.
+
+---
+
+## 9. AI assistant (milestone 6)
+
+**Principle: the AI edits the design, the core does the woodworking math.** The AI only ever sets what a person
+would set (parts, stock, visible sizes, joints, joint parameters). Cut lengths, tenon sizes and notes are still
+worked out by the core, so the AI can't make the arithmetic wrong.
+
+**How it works**
+- A chat panel in the app. You type a request; the app sends Claude the request, the current project (JSON),
+  the stock library, and a description of the joint types.
+- Claude answers with **edit operations** through tool calls, not a whole new file:
+  `add_part`, `update_part`, `remove_part`, `add_joint`, `update_joint`, `remove_joint`, `set_setting`,
+  and later `apply_template` (table base, box).
+- The app applies the operations to a copy of the project and runs `solve()`. Errors and warnings (e.g. "mortise
+  breaks through the leg") go back to Claude so it can fix them before you see the result.
+- You see a **preview**: what changed (parts added/removed, sizes changed) and the new cut list. Accept applies it as
+  **one undo step**; reject discards it. After that it's an ordinary project: edit by hand, or ask again.
+- Building from scratch is the same flow starting from an empty project.
+
+**Groundwork already in place:** the project is plain JSON with a checked schema (`loadProject`), and the
+core has no UI dependencies, so the same edit operations can serve the UI, the AI and tests.
+
+**Also possible (cheap):** because project files are plain JSON, Claude Code can already edit a project file directly
+and check it with `npm run cutlist`. A small MCP server exposing the same edit operations would let Claude
+Desktop or Claude Code edit an open project too.
+
+**To decide later:** where the API key lives (macOS Keychain via Tauri), which Claude model to use by default,
+and whether the assistant should also explain its choices ("I used 1-1/4" tenons because…").
+
+---
+
+## 10. Decisions
+
+1. Fractions are shown to the nearest 1/32".
+2. Default tenon rules as in section 4 (⅓ thickness rounded to a chisel size, ⅔ host depth, max 1¼").
+3. Printing is US Letter only.
+4. Project files are plain `.json`, identified by the `format` / `version` fields inside.
+5. Stock categories: `construction`, `s4s`, `sheet`, bought from big-box stores at nominal sizes.

@@ -1,0 +1,184 @@
+// Project data model. All lengths are decimal inches.
+
+import type { StockCategory, StockItem } from './stock.js';
+
+export const PROJECT_FORMAT = 'woodcad-project';
+export const PROJECT_VERSION = 1;
+
+/**
+ * The four sides of a part that a joint can change.
+ * endA / endB change the length; edgeA / edgeB change the width.
+ */
+export type Side = 'endA' | 'endB' | 'edgeA' | 'edgeB';
+export type EndSide = 'endA' | 'endB';
+export const SIDES: readonly Side[] = ['endA', 'endB', 'edgeA', 'edgeB'];
+export const END_SIDES: readonly EndSide[] = ['endA', 'endB'];
+
+/**
+ * Which face of the receiving part the joining part goes into.
+ * 'face' → the depth available is the receiver's thickness; 'edge' → its width.
+ */
+export type Into = 'face' | 'edge';
+
+export interface Part {
+  id: string;
+  name: string;
+  /** Stock item id from the library. */
+  stock: string;
+  /** Visible length: what you see in the assembled piece. Cut length is calculated. */
+  length: number;
+  /** Visible width. Defaults to the stock width; required for sheet goods. */
+  width?: number;
+  /** Species/material, e.g. "Poplar". Defaults from project settings by category. */
+  species?: string;
+}
+
+// ---- Joints -------------------------------------------------------------
+
+interface JointBase {
+  id: string;
+}
+
+/** End-to-face (T) joints: the end of `part` goes into `host`. */
+interface TJointBase extends JointBase {
+  part: string;
+  end: EndSide;
+  host: string;
+  /** Default 'face'. */
+  into?: Into;
+  /** Optional: where on the host, measured from the host's end A (for notes). */
+  at?: number;
+}
+
+export interface ButtJoint extends TJointBase {
+  type: 'butt';
+  /** e.g. "pocket screws", "2 dowels". Shown in the cut list notes. */
+  fastener?: string;
+}
+
+export interface MortiseTenonJoint extends TJointBase {
+  type: 'mortise-tenon';
+  /** Through tenon (goes all the way through the host). Default false. */
+  through?: boolean;
+  tenonThickness?: number;
+  tenonLength?: number;
+  /** Shoulder at each edge of the tenon (top and bottom). Default 1/4". */
+  shoulder?: number;
+  /** Through tenons only: how far the tenon sticks out past the host. Default 0. */
+  proud?: number;
+}
+
+export interface DadoJoint extends TJointBase {
+  type: 'dado';
+  depth?: number;
+}
+
+export interface HalfLapTJoint extends TJointBase {
+  type: 'half-lap-t';
+  depth?: number;
+}
+
+export interface CornerEnd {
+  part: string;
+  end: EndSide;
+}
+
+/** Corner (L) joints: two part ends meet at a corner. Visible lengths are outside dimensions. */
+interface CornerJointBase extends JointBase {
+  a: CornerEnd;
+  b: CornerEnd;
+}
+
+export interface ButtCornerJoint extends CornerJointBase {
+  type: 'butt-corner';
+  /** Which part runs to the outside corner; the other butts against it. */
+  overlap: 'a' | 'b';
+  /** Which face of the overlapping part the other butts against. Default 'face'. */
+  into?: Into;
+  fastener?: string;
+}
+
+export interface RabbetJoint extends CornerJointBase {
+  type: 'rabbet';
+  /** Which part gets the rabbet (it runs to the outside corner). */
+  rabbeted: 'a' | 'b';
+  depth?: number;
+}
+
+export interface MiterJoint extends CornerJointBase {
+  type: 'miter';
+  /** Default 45. */
+  angle?: number;
+}
+
+export interface HalfLapCornerJoint extends CornerJointBase {
+  type: 'half-lap-corner';
+  depth?: number;
+}
+
+/** Cross (X) half-lap: two parts cross mid-span. No length change. */
+export interface HalfLapCrossJoint extends JointBase {
+  type: 'half-lap-cross';
+  a: { part: string; at?: number };
+  b: { part: string; at?: number };
+  depth?: number;
+}
+
+/** A panel's side fits into a groove in `host` (box bottoms, frame-and-panel, backs). */
+export interface GrooveJoint extends JointBase {
+  type: 'groove';
+  panel: string;
+  side: Side;
+  host: string;
+  depth?: number;
+  width?: number;
+  /** Gap left at the bottom of the groove on this side. Default 1/16". */
+  clearance?: number;
+  /** Distance from the host's edge to the groove. Default 1/4". */
+  offset?: number;
+}
+
+export type Joint =
+  | ButtJoint
+  | MortiseTenonJoint
+  | DadoJoint
+  | HalfLapTJoint
+  | ButtCornerJoint
+  | RabbetJoint
+  | MiterJoint
+  | HalfLapCornerJoint
+  | HalfLapCrossJoint
+  | GrooveJoint;
+
+export type JointType = Joint['type'];
+
+export const JOINT_TYPES: readonly JointType[] = [
+  'butt',
+  'mortise-tenon',
+  'dado',
+  'half-lap-t',
+  'butt-corner',
+  'rabbet',
+  'miter',
+  'half-lap-corner',
+  'half-lap-cross',
+  'groove',
+];
+
+// ---- Project ------------------------------------------------------------
+
+export interface ProjectSettings {
+  /** Default species per stock category, e.g. { s4s: "Poplar" }. */
+  defaultSpecies?: Partial<Record<StockCategory, string>>;
+}
+
+export interface Project {
+  format: typeof PROJECT_FORMAT;
+  version: typeof PROJECT_VERSION;
+  name: string;
+  settings: ProjectSettings;
+  /** Additions to / overrides of the built-in stock library (matched by id). */
+  stock: StockItem[];
+  parts: Part[];
+  joints: Joint[];
+}
