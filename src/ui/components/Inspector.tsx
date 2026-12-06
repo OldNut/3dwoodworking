@@ -1,4 +1,15 @@
+import { useState } from 'react';
 import {
+  assemblyOf,
+  expandItems,
+  HINGE_KINDS,
+  HINGE_MOUNTINGS,
+  HINGE_NAMES,
+  hingeDraft,
+  hingedEdgeLength,
+  hingeHardware,
+  isAssembly,
+  itemsBox,
   featureNotes,
   JOINT_NAMES,
   jointParts,
@@ -6,7 +17,9 @@ import {
   STOCK_CATEGORIES,
   suggestJoints,
   type Joint,
+  type JointDraft,
   type Part,
+  type PartGeometry,
   type Side,
   type SolvedProject,
 } from '../../core/index.js';
@@ -24,6 +37,8 @@ export function Inspector() {
   let body: React.ReactNode;
   if (selectedJoint && solved.project.joints.some((j) => j.id === selectedJoint)) {
     body = <JointInspector id={selectedJoint} solved={solved} />;
+  } else if (selection.length === 1 && isAssembly(solved.project, selection[0]!)) {
+    body = <AssemblyPanel id={selection[0]!} solved={solved} />;
   } else if (selection.length === 1) {
     body = <PartInspector id={selection[0]!} solved={solved} />;
   } else if (selection.length === 2) {
@@ -66,6 +81,7 @@ function ProjectPanel({ solved }: { solved: SolvedProject }) {
       ))}
       <p className="hint">
         Add stock from the left. Select one part to edit it; select two parts that touch (Shift-click) to join them.
+        Select several and Group (⌘G) to make an assembly you can move and copy as one.
       </p>
       {project.joints.length > 0 && (
         <>
@@ -89,13 +105,119 @@ function MultiPanel({ count }: { count: number }) {
   const deleteSelection = useStore((s) => s.deleteSelection);
   const duplicateSelection = useStore((s) => s.duplicateSelection);
   const rotateSelection = useStore((s) => s.rotateSelection);
+  const groupSelection = useStore((s) => s.groupSelection);
   return (
     <>
-      <h2>{count} parts selected</h2>
-      <p className="hint">Select exactly two touching parts to join them.</p>
+      <h2>{count} selected</h2>
+      <p className="hint">Group them to move, turn and copy them as one assembly. Select exactly two to join them.</p>
       <div className="button-row">
+        <button onClick={() => groupSelection()} title="⌘G">
+          Group
+        </button>
         <button onClick={() => rotateSelection(1)}>Turn</button>
         <button onClick={duplicateSelection}>Duplicate</button>
+        <button className="danger" onClick={deleteSelection}>
+          Delete
+        </button>
+      </div>
+    </>
+  );
+}
+
+// ---- An assembly -------------------------------------------------------------
+
+function AssemblyPanel({ id, solved }: { id: string; solved: SolvedProject }) {
+  const renameAssembly = useStore((s) => s.renameAssembly);
+  const moveSelection = useStore((s) => s.moveSelection);
+  const rotateSelection = useStore((s) => s.rotateSelection);
+  const duplicateSelection = useStore((s) => s.duplicateSelection);
+  const deleteSelection = useStore((s) => s.deleteSelection);
+  const ungroupSelection = useStore((s) => s.ungroupSelection);
+  const project = solved.project;
+  const assembly = project.assemblies?.find((a) => a.id === id);
+  if (!assembly) return null;
+  const box = itemsBox(project, [id]);
+  const parts = expandItems(project, [id]);
+  const parent = assemblyOf(project, id);
+  const nameOf = (m: string) =>
+    project.parts.find((p) => p.id === m)?.name ?? project.assemblies?.find((a) => a.id === m)?.name ?? m;
+  const open = (m: string) => {
+    useStore.setState({ focus: id });
+    useStore.getState().select([m]);
+  };
+  const pos = box?.min ?? [0, 0, 0];
+
+  return (
+    <>
+      <h2>Assembly</h2>
+      <Row label="Name">
+        <TextField value={assembly.name} onCommit={(name) => renameAssembly(id, name || assembly.name)} />
+      </Row>
+      {parent && (
+        <Row label="Part of">
+          <button className="link" onClick={() => useStore.getState().select([parent.id])}>
+            {parent.name}
+          </button>
+        </Row>
+      )}
+      {box && (
+        <Row label="Size">
+          <span className="readout">
+            {f(box.max[0] - box.min[0])} W × {f(box.max[2] - box.min[2])} D × {f(box.max[1] - box.min[1])} H
+          </span>
+        </Row>
+      )}
+      <h3>Position</h3>
+      <div className="xyz">
+        {(['X', 'Y', 'Z'] as const).map((axis, i) => (
+          <label key={axis}>
+            <span>{axis}</span>
+            <LengthField
+              value={pos[i]}
+              allowNegative
+              onCommit={(v) => {
+                if (v === undefined) return;
+                const d: [number, number, number] = [0, 0, 0];
+                d[i] = v - pos[i]!;
+                moveSelection(d);
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="button-row">
+        <button onClick={() => rotateSelection(1)} title="Turn around the vertical axis (R)">
+          Turn ↻
+        </button>
+        <button onClick={() => rotateSelection(0)} title="Tip forward (Shift+R)">
+          Tip ⤵
+        </button>
+        <button onClick={() => rotateSelection(2)} title="Roll sideways">
+          Roll ⤴
+        </button>
+      </div>
+      <h3>
+        Members ({assembly.members.length}
+        {parts.length !== assembly.members.length ? `, ${parts.length} parts` : ''})
+      </h3>
+      <ul className="link-list">
+        {assembly.members.map((m) => (
+          <li key={m}>
+            <button className="link" onClick={() => open(m)}>
+              {nameOf(m)}
+              {isAssembly(project, m) ? ' (assembly)' : ''}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">Double-click a part in the view, or click a member here, to work on it inside the assembly.</p>
+      <div className="button-row spaced">
+        <button onClick={ungroupSelection} title="⇧⌘G">
+          Ungroup
+        </button>
+        <button onClick={duplicateSelection} title="⌘D">
+          Duplicate
+        </button>
         <button className="danger" onClick={deleteSelection}>
           Delete
         </button>
@@ -125,12 +247,20 @@ function PartInspector({ id, solved }: { id: string; solved: SolvedProject }) {
   const issues = solved.issues.filter((i) => i.part === id);
   const defaultSpecies = stock && solved.project.settings.defaultSpecies?.[stock.category];
 
+  const parent = assemblyOf(solved.project, id);
   return (
     <>
       <h2>Part</h2>
       <Row label="Name">
         <TextField value={part.name} onCommit={(name) => set({ name: name || part.name })} />
       </Row>
+      {parent && (
+        <Row label="Part of">
+          <button className="link" onClick={() => useStore.getState().select([parent.id])}>
+            {parent.name}
+          </button>
+        </Row>
+      )}
       <Row label="Stock">
         <select className="field" value={part.stock} onChange={(e) => set({ stock: e.target.value })}>
           {STOCK_CATEGORIES.map((cat) => (
@@ -253,20 +383,29 @@ function PartInspector({ id, solved }: { id: string; solved: SolvedProject }) {
 
 // ---- Two parts: connect ------------------------------------------------------
 
+function geometryOf(solved: SolvedProject, id: string): PartGeometry | undefined {
+  const part = solved.project.parts.find((p) => p.id === id);
+  const stock = part && solved.library.get(part.stock);
+  return part && stock ? partGeometry(part, stock) : undefined;
+}
+
 function ConnectPanel({ ids, solved }: { ids: [string, string]; solved: SolvedProject }) {
+  const project = solved.project;
+  if (isAssembly(project, ids[0]) || isAssembly(project, ids[1])) return <ConnectItemsPanel ids={ids} solved={solved} />;
+  return <ConnectPartsPanel ids={ids} solved={solved} />;
+}
+
+function ConnectPartsPanel({ ids, solved }: { ids: [string, string]; solved: SolvedProject }) {
   const addJoint = useStore((s) => s.addJoint);
   const selectJoint = useStore((s) => s.selectJoint);
-  const geos = ids.map((id) => {
-    const part = solved.project.parts.find((p) => p.id === id);
-    const stock = part && solved.library.get(part.stock);
-    return part && stock ? partGeometry(part, stock) : undefined;
-  });
+  const geos = ids.map((id) => geometryOf(solved, id));
   const existing = solved.project.joints.filter((j) => {
     const refs = jointParts(j);
     return refs.includes(ids[0]) && refs.includes(ids[1]);
   });
   if (!geos[0] || !geos[1]) return <h2>Join parts</h2>;
-  const connection = suggestJoints(geos[0], geos[1]);
+  const [g0, g1] = [geos[0], geos[1]];
+  const connection = suggestJoints(g0, g1);
 
   return (
     <>
@@ -284,6 +423,15 @@ function ConnectPanel({ ids, solved }: { ids: [string, string]; solved: SolvedPr
       {connection.relation === 'apart' && (
         <p className="hint">Drag one part until its end or edge sits against the other. Faces snap together when close.</p>
       )}
+      <h3>Hinge</h3>
+      <div className="suggestions">
+        <button onClick={() => addJoint(hingeDraft(g0, g1))}>
+          {g0.name} swings on {g1.name}
+        </button>
+        <button onClick={() => addJoint(hingeDraft(g1, g0))}>
+          {g1.name} swings on {g0.name}
+        </button>
+      </div>
       {existing.length > 0 && (
         <>
           <h3>Already joined</h3>
@@ -294,6 +442,75 @@ function ConnectPanel({ ids, solved }: { ids: [string, string]; solved: SolvedPr
                 <button className="link" onClick={() => selectJoint(j.id)}>
                   {jointTitle(j, solved)}
                 </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Joining an assembly to a part or another assembly: find the parts that actually touch, pair by pair. */
+function ConnectItemsPanel({ ids, solved }: { ids: [string, string]; solved: SolvedProject }) {
+  const addJoints = useStore((s) => s.addJoints);
+  const notice = useStore((s) => s.notice);
+  const project = solved.project;
+  const name = (id: string) => project.parts.find((p) => p.id === id)?.name ?? project.assemblies?.find((a) => a.id === id)?.name ?? id;
+  const sideA = expandItems(project, [ids[0]]);
+  const sideB = expandItems(project, [ids[1]]);
+  const pairs: Array<{ a: PartGeometry; b: PartGeometry; suggestions: Array<{ label: string; joint: JointDraft }> }> = [];
+  for (const pa of sideA) {
+    for (const pb of sideB) {
+      const ga = geometryOf(solved, pa);
+      const gb = geometryOf(solved, pb);
+      if (!ga || !gb) continue;
+      const c = suggestJoints(ga, gb);
+      if (c.relation !== 'apart' && c.suggestions.length) pairs.push({ a: ga, b: gb, suggestions: c.suggestions });
+    }
+  }
+  const common = pairs.length
+    ? pairs[0]!.suggestions.map((s) => s.label).filter((label) => pairs.every((p) => p.suggestions.some((s) => s.label === label)))
+    : [];
+  const applyAll = (label: string) => addJoints(pairs.map((p) => p.suggestions.find((s) => s.label === label)!.joint));
+
+  return (
+    <>
+      <h2>Join {name(ids[0])} and {name(ids[1])}</h2>
+      {notice && <p className="notice">{notice}</p>}
+      {pairs.length === 0 ? (
+        <p className="hint">No parts of these touch. Move one so its parts sit against the other's; faces snap together when close.</p>
+      ) : (
+        <>
+          <p>
+            {pairs.length} pair{pairs.length === 1 ? '' : 's'} of parts touch.
+          </p>
+          {common.length > 0 && (
+            <>
+              <h3>All pairs</h3>
+              <div className="suggestions">
+                {common.map((label) => (
+                  <button key={label} onClick={() => applyAll(label)}>
+                    {label} × {pairs.length}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <h3>One pair</h3>
+          <ul className="pair-list">
+            {pairs.map((p) => (
+              <li key={`${p.a.id}|${p.b.id}`}>
+                <span>
+                  {p.a.name} – {p.b.name}
+                </span>
+                <span className="suggestions small">
+                  {p.suggestions.map((s) => (
+                    <button key={s.label} onClick={() => addJoints([s.joint])}>
+                      {s.label}
+                    </button>
+                  ))}
+                </span>
               </li>
             ))}
           </ul>
@@ -351,6 +568,33 @@ const FIELDS: Record<Joint['type'], FieldSpec[]> = {
     { key: 'clearance', label: 'Clearance', kind: 'length' },
     { key: 'offset', label: 'From edge', kind: 'length' },
   ],
+  other: [{ key: 'fastener', label: 'Fastener', kind: 'text' }],
+  hinge: [
+    {
+      key: 'mounting',
+      label: 'Mounting',
+      kind: 'choice',
+      options: () => HINGE_MOUNTINGS.map((m) => [m, m === 'inset' ? 'Inset door' : m === 'overlay' ? 'Overlay door' : 'Lid'] as [string, string]),
+    },
+    {
+      key: 'kind',
+      label: 'Hinge',
+      kind: 'choice',
+      options: () => HINGE_KINDS.map((k) => [k, HINGE_NAMES[k][0]!.toUpperCase() + HINGE_NAMES[k].slice(1)] as [string, string]),
+    },
+    {
+      key: 'side',
+      label: 'Hinged side',
+      kind: 'choice',
+      options: () => (['endA', 'endB', 'edgeA', 'edgeB'] as const).map((sd) => [sd, SIDE_NAMES[sd]] as [string, string]),
+    },
+    { key: 'count', label: 'How many', kind: 'number' },
+    { key: 'size', label: 'Hinge length', kind: 'length' },
+    { key: 'fromEnds', label: 'From the ends', kind: 'length' },
+    { key: 'reveal', label: 'Gap all round', kind: 'length' },
+    { key: 'overlay', label: 'Overlay', kind: 'length' },
+    { key: 'maxAngle', label: 'Opens to (°)', kind: 'number' },
+  ],
 };
 
 function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
@@ -371,6 +615,13 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
     if (joint.type === 'mortise-tenon') {
       if (fs.key === 'proud') return through;
       if (fs.key === 'tenonLength') return !through;
+    }
+    if (joint.type === 'hinge') {
+      const kind = String(defaults.kind ?? '');
+      if (fs.key === 'reveal') return joint.mounting === 'inset';
+      if (fs.key === 'overlay') return joint.mounting !== 'inset';
+      if (fs.key === 'size') return kind === 'butt' || kind === 'no-mortise';
+      if (fs.key === 'count') return kind !== 'piano';
     }
     return true;
   });
@@ -405,7 +656,7 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
         switch (fs.kind) {
           case 'length':
             return (
-              <Row key={fs.key} label={fs.label}>
+              <Row key={fs.key} label={joint.type === 'hinge' && fs.key === 'overlay' && joint.mounting === 'lid' ? 'Overhang' : fs.label}>
                 <LengthField
                   value={typeof v === 'number' ? v : undefined}
                   optional
@@ -441,7 +692,7 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
             );
           case 'choice': {
             const options = fs.options(joint, name);
-            const current = typeof v === 'string' ? v : (options[0]?.[0] ?? '');
+            const current = typeof v === 'string' ? v : typeof d === 'string' ? d : (options[0]?.[0] ?? '');
             return (
               <Row key={fs.key} label={fs.label}>
                 <select className="field" value={current} onChange={(e) => updateJoint(id, { [fs.key]: e.target.value })}>
@@ -463,6 +714,7 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
           </span>
         </Row>
       )}
+      {joint.type === 'hinge' && <HingeExtras joint={joint} solved={solved} />}
       <p className="hint">Empty fields use the default shown in grey. Location comes from where the parts sit.</p>
       {result && result.features.length > 0 && (
         <>
@@ -482,6 +734,45 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
           Delete joint
         </button>
       </div>
+    </>
+  );
+}
+
+function HingeExtras({ joint, solved }: { joint: Extract<Joint, { type: 'hinge' }>; solved: SolvedProject }) {
+  const swing = useStore((s) => s.swing[joint.id] ?? 0);
+  const setSwing = useStore((s) => s.setSwing);
+  const fitDoorToOpening = useStore((s) => s.fitDoorToOpening);
+  const [message, setMessage] = useState<string | null>(null);
+  const door = solved.parts.find((p) => p.part.id === joint.door);
+  const max = Number(solved.joints.get(joint.id)?.params.maxAngle ?? 105);
+  const hardware = door ? hingeHardware(joint, hingedEdgeLength(joint.side, door)) : undefined;
+  const how =
+    joint.mounting === 'inset'
+      ? 'opening minus the gap all round'
+      : joint.mounting === 'overlay'
+        ? 'opening plus the overlay on each side'
+        : 'outside of the walls under it, plus the overhang';
+  return (
+    <>
+      {hardware && (
+        <Row label="Hardware">
+          <span className="readout">
+            {hardware.qty} × {hardware.item}
+          </span>
+        </Row>
+      )}
+      <Row label="Open">
+        <span className="swing-row">
+          <input type="range" min={0} max={max} value={Math.min(swing, max)} onChange={(e) => setSwing(joint.id, Number(e.target.value))} />
+          <span className="readout">{Math.min(swing, max)}°</span>
+        </span>
+      </Row>
+      <div className="button-row">
+        <button onClick={() => setMessage(fitDoorToOpening(joint.id) ?? 'Done.')} title={`Size the door to the ${how}`}>
+          Fit to opening
+        </button>
+      </div>
+      {message && <p className="hint">{message}</p>}
     </>
   );
 }
@@ -529,7 +820,10 @@ export function jointDirection(j: Joint): { from: JointEnd; to: JointEnd; symmet
     case 'half-lap-corner':
       return { from: { part: j.a.part, side: j.a.end }, to: { part: j.b.part, side: j.b.end }, symmetric: true };
     case 'half-lap-cross':
+    case 'other':
       return { from: { part: j.a.part }, to: { part: j.b.part }, symmetric: true };
+    case 'hinge':
+      return { from: { part: j.door, side: j.side }, to: { part: j.case }, symmetric: false };
   }
 }
 

@@ -113,6 +113,8 @@ Joints come in three shapes, depending on how the parts meet:
 | **Corner** (L, end to end) | box corner, picture frame | butt (pick which part overlaps), rabbet, miter, corner half-lap, corner bridle (later) |
 | **Cross** (X, mid to mid) | crossing stretchers | cross half-lap |
 | **Edge into groove** | box bottom, frame-and-panel | groove (panel fits into a slot) |
+| **Any two that meet** | top on aprons, glue blocks | other (fastened with no cuts; free-text fastener, no size change) |
+| **Door or lid on a case** | cabinet door, box lid | hinge (see section 10) |
 
 ### 3.4 Project
 `{ format: "woodcad-project", version: 1, name, units, stockLibrary overrides, parts[], joints[], settings }`,
@@ -238,10 +240,21 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
    tenons are kept short enough not to meet inside the legs.
    Not yet: dimensions you pick yourself (only overall sizes are dimensioned), per-part shop drawings, and the 1/16"
    rounding option.
-5. **Assemblies.** Group parts into a named assembly ("Top", "Base") that you select, move, rotate, copy, paste
+5. ✅ **Assemblies.** Group parts into a named assembly ("Top", "Base") that you select, move, rotate, copy, paste
    and join as one piece, like a Tinkercad group. See section 9.
-6. **Hinges.** A hinge joint between a door or lid and its case, so the cut list sizes the door from the opening,
+   Done: ⌘G / ⇧⌘G group and ungroup; clicking picks the outermost assembly, double-click goes one level in, Esc
+   comes back out (the rest of the model fades while you're inside). The move/rotate handles now work on any
+   selection, so several parts or assemblies move and turn together. ⌘C / ⌘V / ⌘D copy with the joints inside.
+   Selecting an assembly and another item lists every pair of parts that touch, with "apply to all pairs" buttons.
+   New **Other** joint (free-text fastener, no cuts, no size change). The table template makes Base and Top, with the
+   top held by Other joints ("tabletop fasteners"). The cut list shows each part's assembly.
+6. ✅ **Hinges.** A hinge joint between a door or lid and its case, so the cut list sizes the door from the opening,
    and the 3D view can swing it open. See section 10.
+   Done: select door and case → "Door swings on Side" picks the hinged side and the mounting (inset, overlay or
+   lid). **Fit to opening** sizes the door from the opening. Butt hinge mortises (door and case) and 35 mm cup bores
+   are cut in 3D and noted in the cut list; a Hardware list adds up the hinges. An **Open** slider swings the door
+   in 3D; a warning says when it would hit something; the drawing shows the swing as a dashed arc. A door hinged to
+   a case moves with it. New example: wall cabinet.
 7. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
    mortise-and-tenon aprons", "make it 2" wider and add a lower shelf") and an AI model (Claude) builds or edits the
    model. The result is an ordinary project you keep editing by hand. See section 11.
@@ -289,9 +302,12 @@ before, so nothing about lengths changes.
 - Saved in the project file, so the AI assistant (milestone 7) can also refer to assemblies by name ("make the top
   2" wider").
 
-**To decide when building it:** whether "joining" an assembly to a part also needs a *fastened* joint type (screws,
-figure-8 fasteners, tabletop buttons) for things like a top sitting on aprons. That kind of joint changes no lengths,
-and none of today's joint types fit it.
+**Decided:** a top sitting on its aprons (and anything else held together without cuts) uses a joint simply called
+**Other**, with the same free-text fastener as butt joints ("figure-8 fasteners", "4 screws"). It changes no sizes and
+shows up in the cut list notes of both parts.
+
+**As built, also:** the move/rotate handles work on any selection, not just one assembly. A door hinged to a case is
+carried along when the case moves or turns. Pasting while inside an assembly puts the copy in that assembly.
 
 ---
 
@@ -315,9 +331,21 @@ face frame). Unlike other joints it doesn't connect wood to wood, so it mostly c
 - **Swing in 3D:** the moving part turns about the hinge axis, with a slider to open it, and a warning if it
   hits something on the way (e.g. a lid hitting a wall behind, or a door hitting the next door).
 
-**Joint parameters (draft):** hinge kind (butt, European cup, piano, barrel, no-mortise), mounting (inset /
-full overlay / half overlay), which edge of the door carries the hinge, count, distance from the ends,
-reveal/overlay, opening angle limit.
+**Joint parameters:** hinge kind (butt, European cup, piano, barrel, no-mortise; default butt, or European for
+overlay doors), mounting (inset / overlay / lid), which side of the door carries the hinges, count, hinge length,
+distance from the ends (3" on sides 18" and longer), reveal (inset, 1/16") or overlay (1/2"; for lids the overhang, 0),
+opening angle limit (105°, lids 95°).
+
+**As built:**
+- The door is sized by a **Fit to opening** button rather than continuously, so a door you size by hand stays as
+  you left it. Press it again after changing the case.
+- Inset: the opening is found by looking out from the door's center, in the door's own thickness, for the nearest
+  part on each side. Overlay: the same, just behind the door. Lid: the outside of the walls under it.
+- Pivot: butt-type hinges pivot 1/8" in front of the door face at the case's edge; European hinges at the door's
+  front corner; lids at the joint line at the back. That's close enough to check clearances, not a model of the
+  hinge's real linkage.
+- Not yet: mortises for overlay butt hinges, barrel hinge bores, and a mounting plate position on the case for
+  European hinges. Half overlay is an overlay of 1/4".
 
 **Builds on:** milestone 3 (joint geometry and parts that resize from their surroundings) and milestone 4 (the
 drawing, which shows the swing as a dashed arc).
@@ -361,3 +389,4 @@ and whether the assistant should also explain its choices ("I used 1-1/4" tenons
 3. Printing is US Letter only.
 4. Project files are plain `.json`, identified by the `format` / `version` fields inside.
 5. Stock categories: `construction`, `s4s`, `sheet`, bought from big-box stores at nominal sizes.
+6. Parts held together with no cuts use the **Other** joint, with a free-text fastener.

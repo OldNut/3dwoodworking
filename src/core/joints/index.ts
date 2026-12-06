@@ -2,12 +2,15 @@ import type { Joint, Side } from '../model.js';
 import { buttCorner, buttT } from './butt.js';
 import { dado, rabbet } from './dadoRabbet.js';
 import { groove } from './groove.js';
+import { hinge } from './hinge.js';
+import { other } from './other.js';
 import { halfLapCorner, halfLapCross, halfLapT } from './halfLap.js';
 import { miter } from './miter.js';
 import { mortiseTenon } from './mortiseTenon.js';
 import type { JointContext, JointResult } from './types.js';
 
 export * from './types.js';
+export { hingeHardware } from './hinge.js';
 
 /** Work out a joint's allowances, features and warnings. */
 export function evaluateJoint(joint: Joint, ctx: JointContext): JointResult {
@@ -32,6 +35,10 @@ export function evaluateJoint(joint: Joint, ctx: JointContext): JointResult {
       return halfLapCross(joint, ctx);
     case 'groove':
       return groove(joint, ctx);
+    case 'other':
+      return other(joint, ctx);
+    case 'hinge':
+      return hinge(joint, ctx);
   }
 }
 
@@ -51,6 +58,10 @@ export function jointParts(joint: Joint): string[] {
       return [joint.a.part, joint.b.part];
     case 'groove':
       return [joint.panel, joint.host];
+    case 'other':
+      return [joint.a.part, joint.b.part];
+    case 'hinge':
+      return [joint.door, joint.case];
   }
 }
 
@@ -66,6 +77,8 @@ export const JOINT_NAMES: Record<Joint['type'], string> = {
   'half-lap-corner': 'Half-lap (corner)',
   'half-lap-cross': 'Half-lap (cross)',
   groove: 'Groove',
+  other: 'Other',
+  hinge: 'Hinge',
 };
 
 /** The part sides a joint claims (each side of a part can have only one joint). */
@@ -88,5 +101,8 @@ export function jointSides(joint: Joint): Array<{ part: string; side: Side }> {
       return [];
     case 'groove':
       return [{ part: joint.panel, side: joint.side }];
+    case 'other':
+    case 'hinge':
+      return [];
   }
 }

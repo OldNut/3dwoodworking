@@ -37,6 +37,8 @@ export function jointAnchors(j: Joint): Anchor[] {
     case 'groove':
       return [{ joint: j.id, part: j.panel, side: j.side, host: j.host }];
     case 'half-lap-cross':
+    case 'other':
+    case 'hinge':
       return [];
   }
 }
@@ -127,6 +129,20 @@ export function repairJointEnds(project: Project, partIds: string[]): void {
     return !!p && !!h && anchoredBound(p, side, h) !== undefined;
   };
   for (const j of project.joints) {
+    if (j.type === 'hinge' && (ids.has(j.door) || ids.has(j.case))) {
+      // Hinges sit on the door side nearest the case; after a half turn that's the opposite side.
+      const door = now.get(j.door);
+      const kase = now.get(j.case);
+      if (door && kase) {
+        const centre = [0, 1, 2].map((i) => (kase.box.min[i]! + kase.box.max[i]!) / 2);
+        const dist = (side: Side) => {
+          const plane = sidePlanes(door).find((x) => x.side === side)!;
+          return Math.abs(plane.at - centre[plane.axis]!);
+        };
+        if (dist(OPPOSITE[j.side]) < dist(j.side) - 1e-9) j.side = OPPOSITE[j.side];
+      }
+      continue;
+    }
     for (const a of jointAnchors(j)) {
       if (!ids.has(a.part) && !ids.has(a.host)) continue;
       if (fits(a.part, a.side, a.host) || !fits(a.part, OPPOSITE[a.side], a.host)) continue;
@@ -149,6 +165,8 @@ export function repairJointEnds(project: Project, partIds: string[]): void {
           else if (j.b.part === a.part && j.b.end === a.side) j.b.end = flipped as 'endA' | 'endB';
           break;
         case 'half-lap-cross':
+        case 'other':
+        case 'hinge':
           break;
       }
     }

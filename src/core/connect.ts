@@ -73,8 +73,10 @@ export function suggestJoints(a: PartGeometry, b: PartGeometry, tol = CONTACT_TO
       suggestions: [],
     };
   }
-  if (touching.length === 1) return touchConnection(a, b, touching[0]!, lo, hi, tol);
-  return overlapConnection(a, b, lo, hi, tol);
+  const c = touching.length === 1 ? touchConnection(a, b, touching[0]!, lo, hi, tol) : overlapConnection(a, b, lo, hi, tol);
+  // Any two parts that meet can also just be fastened together.
+  c.suggestions.push({ label: 'Other', joint: { type: 'other', a: { part: a.id }, b: { part: b.id } } });
+  return c;
 }
 
 function facingSide(p: PartGeometry, axis: number, at: number, sign: 1 | -1, tol: number): SidePlane | undefined {

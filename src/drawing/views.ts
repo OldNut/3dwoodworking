@@ -62,11 +62,19 @@ function normal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
   return len > 0 ? [n[0] / len, n[1] / len, n[2] / len] : [0, 0, 0];
 }
 
-/**
- * The edges worth drawing: where two triangles meet at an angle (the corners of the wood), not the
- * diagonals that split a flat face into triangles.
- */
-export function featureEdges(m: PartMesh): Array<[Vec3, Vec3]> {
+interface MeshEdge {
+  a: Vec3;
+  b: Vec3;
+  n0: Vec3;
+  /** Missing on an open edge. */
+  n1?: Vec3;
+}
+
+/** Facets of a round hole meet at less than this; real corners of the wood are sharper. */
+const SHARP = Math.cos((20 * Math.PI) / 180);
+
+/** Every edge between two triangles that aren't in the same plane (seams inside a flat face are left out). */
+export function meshEdges(m: PartMesh): MeshEdge[] {
   const triCount = m.indices.length / 3;
   const normals: Vec3[] = [];
   for (let t = 0; t < triCount; t++) {
@@ -83,13 +91,29 @@ export function featureEdges(m: PartMesh): Array<[Vec3, Vec3]> {
       else edges.set(key, { i, j, tris: [t] });
     }
   }
-  const out: Array<[Vec3, Vec3]> = [];
+  const out: MeshEdge[] = [];
   for (const e of edges.values()) {
     const [t0, t1] = e.tris;
-    const sharp = t1 === undefined || dot(normals[t0!]!, normals[t1]!) < 0.9999;
-    if (sharp) out.push([vertex(m, e.i), vertex(m, e.j)]);
+    const n0 = normals[t0!]!;
+    const n1 = t1 === undefined ? undefined : normals[t1]!;
+    if (n1 && dot(n0, n1) >= 0.9999) continue;
+    out.push({ a: vertex(m, e.i), b: vertex(m, e.j), n0, ...(n1 ? { n1 } : {}) });
   }
   return out;
+}
+
+/**
+ * The edges worth drawing in a view looking along `w`: real corners of the wood, plus the outline of round
+ * holes as seen from this side (not every facet of them).
+ */
+export function featureEdges(m: PartMesh, w?: Vec3): Array<[Vec3, Vec3]> {
+  return meshEdges(m)
+    .filter((e) => {
+      if (!e.n1 || dot(e.n0, e.n1) < SHARP) return true;
+      if (!w) return false;
+      return Math.sign(dot(e.n0, w)) !== Math.sign(dot(e.n1, w)); // silhouette
+    })
+    .map((e) => [e.a, e.b]);
 }
 
 // ---- Occlusion ------------------------------------------------------------------
@@ -244,7 +268,7 @@ export function projectView(meshes: PartMesh[], name: ViewName): View {
 
   const segments: Segment[] = [];
   for (const m of meshes) {
-    for (const [p0, p1] of featureEdges(m)) {
+    for (const [p0, p1] of featureEdges(m, w)) {
       const a = project(p0);
       const b = project(p1);
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);

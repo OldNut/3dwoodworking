@@ -6,6 +6,9 @@ import {
   PROJECT_VERSION,
   SIDES,
   END_SIDES,
+  HINGE_KINDS,
+  HINGE_MOUNTINGS,
+  type Assembly,
   type Joint,
   type Part,
   type Project,
@@ -111,8 +114,14 @@ export function loadProject(data: unknown): Project {
   const parts = readList(r, data, 'parts', (o, p) => readPart(r, o, p));
   const joints = readList(r, data, 'joints', (o, p) => readJoint(r, o, p));
 
+  const assemblies = readList(r, data, 'assemblies', (o, p) => readAssembly(r, o, p));
+
   checkUniqueIds(r, 'parts', parts);
   checkUniqueIds(r, 'joints', joints);
+  checkUniqueIds(r, 'assemblies', assemblies);
+  const partIds = new Set(parts.map((x) => x.id));
+  for (const a of assemblies) if (partIds.has(a.id)) r.fail('assemblies', `id "${a.id}" is also a part's id`);
+  checkAssemblies(r, parts, assemblies);
 
   if (r.problems.length) throw new ProjectLoadError(r.problems);
   return {
@@ -123,7 +132,42 @@ export function loadProject(data: unknown): Project {
     stock,
     parts,
     joints,
+    ...(assemblies.length ? { assemblies } : {}),
   };
+}
+
+function readAssembly(r: Reader, o: Obj, p: string): Assembly | undefined {
+  const id = r.str(o, 'id', p);
+  const name = r.str(o, 'name', p, false) ?? id;
+  const members = o.members;
+  if (!Array.isArray(members) || !members.every((m) => typeof m === 'string')) {
+    return r.fail(`${p}.members`, 'must be a list of part or assembly ids');
+  }
+  if (!id || !name) return undefined;
+  return { id, name, members: [...members] as string[] };
+}
+
+/** Members must exist, belong to one assembly only, and no assembly may contain itself. */
+function checkAssemblies(r: Reader, parts: Part[], assemblies: Assembly[]): void {
+  const known = new Set([...parts.map((x) => x.id), ...assemblies.map((a) => a.id)]);
+  const owner = new Map<string, string>();
+  for (const a of assemblies) {
+    for (const m of a.members) {
+      if (!known.has(m)) r.fail(`assemblies "${a.id}"`, `member "${m}" is not a part or assembly`);
+      else if (owner.has(m)) r.fail(`assemblies "${a.id}"`, `"${m}" is already in assembly "${owner.get(m)}"`);
+      else owner.set(m, a.id);
+    }
+  }
+  for (const a of assemblies) {
+    const seen = new Set<string>();
+    for (let at: string | undefined = a.id; at; at = owner.get(at)) {
+      if (seen.has(at)) {
+        r.fail(`assemblies "${a.id}"`, 'is inside itself');
+        break;
+      }
+      seen.add(at);
+    }
+  }
 }
 
 function readList<T>(r: Reader, data: Obj, key: string, read: (o: Obj, path: string) => T | undefined): T[] {
@@ -314,6 +358,36 @@ function readJoint(r: Reader, o: Obj, p: string): Joint | undefined {
         offset: r.len(o, 'offset', p),
       };
       break;
+    case 'other': {
+      const end = (key: 'a' | 'b') => {
+        const v = o[key];
+        if (!isObj(v)) return r.fail(`${p}.${key}`, 'must be { part }');
+        const part = r.str(v, 'part', `${p}.${key}`);
+        return part ? { part } : undefined;
+      };
+      joint = { id, type, a: end('a'), b: end('b'), fastener: r.str(o, 'fastener', p, false) };
+      break;
+    }
+    case 'hinge': {
+      const count = r.num(o, 'count', p);
+      if (count !== undefined && (!Number.isInteger(count) || count < 1)) r.fail(`${p}.count`, 'must be a whole number, 1 or more');
+      joint = {
+        id,
+        type,
+        door: r.str(o, 'door', p),
+        side: r.oneOf(o, 'side', p, SIDES),
+        case: r.str(o, 'case', p),
+        kind: r.oneOf(o, 'kind', p, HINGE_KINDS, false),
+        mounting: r.oneOf(o, 'mounting', p, HINGE_MOUNTINGS),
+        count,
+        fromEnds: r.len(o, 'fromEnds', p),
+        size: r.len(o, 'size', p),
+        reveal: r.len(o, 'reveal', p),
+        overlay: r.len(o, 'overlay', p),
+        maxAngle: r.num(o, 'maxAngle', p),
+      };
+      break;
+    }
   }
   if (r.problems.length > before) return undefined;
   return defined(joint) as unknown as Joint;

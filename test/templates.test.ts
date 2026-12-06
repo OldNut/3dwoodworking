@@ -49,7 +49,7 @@ describe('table base template', () => {
   it('keeps tenons from meeting inside the legs', () => {
     const p = tableBase({ ...TABLE_BASE_DEFAULTS, width: 30, depth: 20, height: 29 });
     expectClean(p);
-    const tenons = p.joints.map((j) => (j.type === 'mortise-tenon' ? j.tenonLength : undefined));
+    const tenons = p.joints.flatMap((j) => (j.type === 'mortise-tenon' ? [j.tenonLength] : []));
     expect(new Set(tenons)).toEqual(new Set([0.75]));
   });
 

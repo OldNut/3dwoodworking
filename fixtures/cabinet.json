@@ -1,0 +1,129 @@
+{
+  "format": "woodcad-project",
+  "version": 1,
+  "name": "Wall cabinet (hinged door)",
+  "settings": {
+    "defaultSpecies": {
+      "s4s": "Poplar",
+      "sheet": "Birch"
+    }
+  },
+  "stock": [],
+  "parts": [
+    {
+      "id": "side-l",
+      "name": "Side",
+      "stock": "s4s-1x10",
+      "length": 24,
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "side-r",
+      "name": "Side",
+      "stock": "s4s-1x10",
+      "length": 24,
+      "position": [17.25, 0, 0],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "top",
+      "name": "Top",
+      "stock": "s4s-1x10",
+      "length": 16.5,
+      "position": [0.75, 23.25, 0]
+    },
+    {
+      "id": "bottom",
+      "name": "Bottom",
+      "stock": "s4s-1x10",
+      "length": 16.5,
+      "position": [0.75, 0, 0]
+    },
+    {
+      "id": "shelf",
+      "name": "Shelf",
+      "stock": "s4s-1x10",
+      "length": 16.5,
+      "width": 8.5,
+      "position": [0.75, 11.625, 0]
+    },
+    {
+      "id": "door",
+      "name": "Door",
+      "stock": "sheet-ply-3-4",
+      "length": 16.375,
+      "width": 22.375,
+      "position": [0.8125, 0.8125, 8.53125],
+      "rotation": [1, 0, 0]
+    }
+  ],
+  "joints": [
+    {
+      "id": "j1",
+      "type": "butt",
+      "part": "top",
+      "end": "endA",
+      "host": "side-l",
+      "fastener": "screws"
+    },
+    {
+      "id": "j2",
+      "type": "butt",
+      "part": "top",
+      "end": "endB",
+      "host": "side-r",
+      "fastener": "screws"
+    },
+    {
+      "id": "j3",
+      "type": "butt",
+      "part": "bottom",
+      "end": "endA",
+      "host": "side-l",
+      "fastener": "screws"
+    },
+    {
+      "id": "j4",
+      "type": "butt",
+      "part": "bottom",
+      "end": "endB",
+      "host": "side-r",
+      "fastener": "screws"
+    },
+    {
+      "id": "j5",
+      "type": "dado",
+      "part": "shelf",
+      "end": "endA",
+      "host": "side-l"
+    },
+    {
+      "id": "j6",
+      "type": "dado",
+      "part": "shelf",
+      "end": "endB",
+      "host": "side-r"
+    },
+    {
+      "type": "hinge",
+      "door": "door",
+      "side": "endA",
+      "case": "side-l",
+      "mounting": "inset",
+      "id": "hinge"
+    }
+  ],
+  "assemblies": [
+    {
+      "id": "case",
+      "name": "Case",
+      "members": ["side-l", "side-r", "top", "bottom", "shelf"]
+    },
+    {
+      "id": "cabinet",
+      "name": "Cabinet",
+      "members": ["case", "door"]
+    }
+  ]
+}

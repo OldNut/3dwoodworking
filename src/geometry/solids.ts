@@ -24,6 +24,16 @@ function solidToManifold(m: ManifoldModule, s: Solid): Manifold {
     const size: Vec3 = [s.max[0] - s.min[0], s.max[1] - s.min[1], s.max[2] - s.min[2]];
     return m.Manifold.cube(size).translate(s.min);
   }
+  if (s.kind === 'cylinder') {
+    const h = Math.abs(s.h1 - s.h0);
+    let c = m.Manifold.cylinder(h, s.radius, s.radius, 48);
+    // Built along Z from 0 to h; turn it onto the axis.
+    if (s.axis === 0) c = c.rotate([0, 90, 0]);
+    else if (s.axis === 1) c = c.rotate([-90, 0, 0]);
+    const at: Vec3 = [...s.center] as Vec3;
+    at[s.axis] = Math.min(s.h0, s.h1);
+    return c.translate(at);
+  }
   const points: Vec3[] = [];
   for (const [a, b] of s.tri) {
     for (const w of [s.w0, s.w1]) {

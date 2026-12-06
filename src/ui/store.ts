@@ -7,13 +7,35 @@ import {
   PROJECT_FORMAT,
   PROJECT_VERSION,
   partGeometry,
-  rotateAboutCenter,
   solve,
   StockLibrary,
   JOINT_NAMES,
   followAnchors,
   repairJointEnds,
+  ancestors,
+  assemblyOf,
+  copyItems,
+  deleteItems,
+  expandItems,
+  fitDoor,
+  groupItems,
+  hingedEdgeLength,
+  hingeParams,
+  withHingedDoors,
+  isAssembly,
+  itemsBox,
+  moveParts,
+  pasteClip,
+  pickItem,
+  quarterTurn,
+  turnCenter,
+  turnParts,
+  ungroup,
+  visiblePlacements,
+  boxCenter,
   type Axis,
+  type Clip,
+  type Mat3,
   type Joint,
   type JointDraft,
   type Part,
@@ -34,8 +56,14 @@ interface State {
   project: Project;
   past: Project[];
   future: Project[];
-  /** Selected part ids. */
+  /** Selected items: part ids and assembly ids. */
   selection: string[];
+  /** The assembly you have gone into (double-click) to work on its parts, or null. */
+  focus: string | null;
+  /** What ⌘C copied. */
+  clipboard: { clip: Clip; pastes: number } | null;
+  /** How far each hinge is shown open in 3D, degrees (not saved). */
+  swing: Record<string, number>;
   selectedJoint: string | null;
   fileName: string | null;
   dirty: boolean;
@@ -64,6 +92,12 @@ interface State {
 
   select(ids: string[]): void;
   toggleSelect(id: string): void;
+  /** Click on a part in the 3D view: picks the part or its assembly, depending on where you are. */
+  clickPart(partId: string, additive: boolean): void;
+  /** Double-click: go into the clicked part's assembly. */
+  enterAt(partId: string): void;
+  /** Come back out of the assembly you went into. */
+  exitFocus(): void;
   selectJoint(id: string | null): void;
   fitView(): void;
   toggleCutList(): void;
@@ -78,9 +112,23 @@ interface State {
   updatePart(id: string, patch: Partial<Part>): void;
   deleteSelection(): void;
   duplicateSelection(): void;
+  copySelection(): void;
+  paste(): void;
   rotateSelection(axis: Axis, direction?: 1 | -1): void;
+  /** Move everything selected by `delta`. */
+  moveSelection(delta: Vec3): void;
+  /** Turn everything selected rigidly about `center`. */
+  turnSelection(turn: Mat3, center: Vec3): void;
+  groupSelection(name?: string): void;
+  ungroupSelection(): void;
+  renameAssembly(id: string, name: string): void;
 
   addJoint(draft: JointDraft): string;
+  /** Add several joints as one undo step. */
+  addJoints(drafts: JointDraft[]): void;
+  /** Size and place a hinged door from its opening. */
+  fitDoorToOpening(jointId: string): string | null;
+  setSwing(jointId: string, angle: number): void;
   updateJoint(id: string, patch: Record<string, unknown>): void;
   deleteJoint(id: string): void;
 }
@@ -148,6 +196,9 @@ export const useStore = create<State>()((set, get) => ({
   past: [],
   future: [],
   selection: [],
+  focus: null,
+  clipboard: null,
+  swing: {},
   selectedJoint: null,
   fileName: restored?.fileName ?? null,
   dirty: false,
@@ -174,6 +225,8 @@ export const useStore = create<State>()((set, get) => ({
       past: [],
       future: [],
       selection: [],
+      focus: null,
+      swing: {},
       selectedJoint: null,
       fileName,
       dirty: false,
@@ -202,14 +255,44 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   select(ids) {
-    const { project, selectedJoint } = get();
-    const exists = new Set(project.parts.map((p) => p.id));
+    const { project, selectedJoint, focus } = get();
+    const exists = new Set([...project.parts.map((p) => p.id), ...(project.assemblies ?? []).map((a) => a.id)]);
     const jointExists = project.joints.some((j) => j.id === selectedJoint);
     set({
       selection: ids.filter((id) => exists.has(id)),
       selectedJoint: jointExists && ids.length === 0 ? selectedJoint : null,
+      focus: focus && isAssembly(project, focus) ? focus : null,
       notice: null,
     });
+  },
+
+  clickPart(partId, additive) {
+    const { project, focus } = get();
+    // Clicking outside the assembly you went into takes you back out.
+    const inside = focus && ancestors(project, partId).includes(focus);
+    const nextFocus = inside ? focus : null;
+    const item = pickItem(project, partId, nextFocus);
+    set({ focus: nextFocus });
+    if (additive) get().toggleSelect(item);
+    else get().select([item]);
+  },
+
+  enterAt(partId) {
+    const { project, focus } = get();
+    const item = pickItem(project, partId, focus);
+    if (!isAssembly(project, item)) return;
+    set({ focus: item });
+    get().select([pickItem(project, partId, item)]);
+  },
+
+  exitFocus() {
+    const { project, focus } = get();
+    if (!focus) {
+      get().select([]);
+      return;
+    }
+    set({ focus: assemblyOf(project, focus)?.id ?? null });
+    get().select([focus]);
   },
 
   toggleSelect(id) {
@@ -298,11 +381,7 @@ export const useStore = create<State>()((set, get) => ({
   deleteSelection() {
     const { selection, selectedJoint } = get();
     if (selection.length) {
-      const gone = new Set(selection);
-      get().commit((d) => {
-        d.parts = d.parts.filter((p) => !gone.has(p.id));
-        d.joints = d.joints.filter((j) => !jointTouches(j, gone));
-      });
+      get().commit((d) => deleteItems(d, selection));
       set({ selection: [] });
     } else if (selectedJoint) {
       get().deleteJoint(selectedJoint);
@@ -311,54 +390,154 @@ export const useStore = create<State>()((set, get) => ({
 
   duplicateSelection() {
     const { selection, project } = get();
-    if (!selection.length) return;
-    const taken = project.parts.map((p) => p.id);
-    const copies: Part[] = [];
-    for (const id of selection) {
-      const part = project.parts.find((p) => p.id === id);
-      const g = part && geometryOf(project, part);
-      if (!part || !g) continue;
-      const newId = nextId('p', [...taken, ...copies.map((c) => c.id)]);
-      const size = g.placement.box.max[0] - g.placement.box.min[0];
-      const pos = g.placement.box.min;
-      copies.push({ ...structuredClone(part), id: newId, position: [tidy(pos[0] + size + 1), pos[1], pos[2]] });
-    }
+    const clip = copyItems(project, selection);
+    if (!clip) return;
+    const into = assemblyOf(project, selection[0]!)?.id ?? null;
+    let items: string[] = [];
     get().commit((d) => {
-      d.parts.push(...copies);
+      items = pasteClip(d, clip, [tidy(clip.box.max[0] - clip.box.min[0] + 1), 0, 0], into);
     });
-    set({ selection: copies.map((c) => c.id) });
+    set({ selection: items });
+  },
+
+  copySelection() {
+    const { selection, project } = get();
+    const clip = copyItems(project, selection);
+    if (clip) set({ clipboard: { clip, pastes: 0 }, notice: null });
+  },
+
+  paste() {
+    const { clipboard, focus, project } = get();
+    if (!clipboard) return;
+    const { clip } = clipboard;
+    const pastes = clipboard.pastes + 1;
+    const step = tidy(clip.box.max[0] - clip.box.min[0] + 1);
+    const into = focus && isAssembly(project, focus) ? focus : null;
+    let items: string[] = [];
+    get().commit((d) => {
+      items = pasteClip(d, clip, [step * pastes, 0, 0], into);
+    });
+    set({ clipboard: { clip, pastes }, selection: items, selectedJoint: null });
+  },
+
+  moveSelection(delta) {
+    const { selection, project } = get();
+    const parts = withHingedDoors(project, expandItems(project, selection));
+    if (!parts.length || delta.every((x) => Math.abs(x) < 1e-9)) return;
+    get().commit((d) => {
+      moveParts(d, parts, delta);
+      afterPartEdit(project, d, parts);
+    });
+  },
+
+  turnSelection(turn, center) {
+    const { selection, project } = get();
+    const parts = withHingedDoors(project, expandItems(project, selection));
+    if (!parts.length) return;
+    get().commit((d) => {
+      turnParts(d, parts, turn, center);
+      afterPartEdit(project, d, parts);
+    });
+  },
+
+  groupSelection(name) {
+    const { selection, project } = get();
+    if (selection.length < 1) return;
+    const n = (project.assemblies?.length ?? 0) + 1;
+    let id = '';
+    get().commit((d) => {
+      id = groupItems(d, selection, name ?? `Assembly ${n}`);
+    });
+    set({ selection: [id] });
+  },
+
+  ungroupSelection() {
+    const { selection, project } = get();
+    const groups = selection.filter((id) => isAssembly(project, id));
+    if (!groups.length) return;
+    let members: string[] = [];
+    get().commit((d) => {
+      for (const id of groups) members.push(...ungroup(d, id));
+    });
+    members = members.filter((m) => m);
+    set({ selection: [...selection.filter((id) => !groups.includes(id)), ...members] });
+  },
+
+  renameAssembly(id, name) {
+    get().commit((d) => {
+      const a = d.assemblies?.find((x) => x.id === id);
+      if (a) a.name = name;
+    });
   },
 
   rotateSelection(axis, direction = 1) {
     const { selection, project } = get();
+    const turn = quarterTurn(axis, direction);
     get().commit((d) => {
+      const all: string[] = [];
       for (const id of selection) {
-        const part = d.parts.find((p) => p.id === id);
-        const g = part && geometryOf(project, part);
-        if (!part || !g) continue;
-        const next = rotateAboutCenter(g.placement.dims, g.placement.box.min as Vec3, part.rotation ?? [0, 0, 0], axis, direction);
-        part.rotation = next.rotation;
-        part.position = next.position;
+        const parts = withHingedDoors(project, expandItems(project, [id]));
+        const box = itemsBox(project, [id]);
+        if (!box) continue;
+        // A single part turns about its own center; an assembly about a grid point so its parts stay together.
+        turnParts(d, parts, turn, isAssembly(project, id) ? turnCenter(box) : boxCenter(box));
+        all.push(...parts);
       }
-      afterPartEdit(project, d, selection);
+      afterPartEdit(project, d, all);
     });
   },
 
   addJoint(draft) {
+    get().addJoints([draft]);
+    return get().selectedJoint ?? '';
+  },
+
+  addJoints(drafts) {
     const { project } = get();
-    const id = nextId('j', project.joints.map((j) => j.id));
-    const joint = { ...draft, id } as Joint;
+    if (!drafts.length) return;
+    const taken = project.joints.map((j) => j.id);
+    const joints = drafts.map((draft) => {
+      const id = nextId('j', taken);
+      taken.push(id);
+      return { ...draft, id } as Joint;
+    });
     // Each end or edge of a part takes one joint: a new joint replaces any already on the same sides.
-    const claimed = new Set(jointSides(joint).map((s) => `${s.part}|${s.side}`));
+    const claimed = new Set(joints.flatMap((j) => jointSides(j).map((s) => `${s.part}|${s.side}`)));
     const replaced = project.joints.filter((j) => jointSides(j).some((s) => claimed.has(`${s.part}|${s.side}`)));
     const gone = new Set(replaced.map((j) => j.id));
     get().commit((d) => {
       d.joints = d.joints.filter((j) => !gone.has(j.id));
-      d.joints.push(joint);
+      d.joints.push(...joints);
     });
     const names = [...new Set(replaced.map((j) => JOINT_NAMES[j.type]))].join(', ');
-    set({ selectedJoint: id, selection: [], notice: replaced.length ? `Replaced ${names} with ${JOINT_NAMES[joint.type]}.` : null });
-    return id;
+    const added = joints.length > 1 ? `Added ${joints.length} joints.` : '';
+    const newNames = [...new Set(joints.map((j) => JOINT_NAMES[j.type]))].join(', ');
+    const swapped = replaced.length ? `Replaced ${names} with ${newNames}.` : '';
+    set({
+      selectedJoint: joints.length === 1 ? joints[0]!.id : null,
+      selection: joints.length === 1 ? [] : get().selection,
+      notice: [added, swapped].filter(Boolean).join(' ') || null,
+    });
+  },
+
+  fitDoorToOpening(jointId) {
+    const { project } = get();
+    const j = project.joints.find((x) => x.id === jointId);
+    if (!j || j.type !== 'hinge') return 'Not a hinge.';
+    const visible = visiblePlacements(project, library(project));
+    const door = visible.get(j.door);
+    const kase = visible.get(j.case);
+    if (!door || !kase) return 'The door or case is missing.';
+    const p = hingeParams(j, hingedEdgeLength(j.side, door.dims));
+    const others = [...visible].filter(([id]) => id !== j.door).map(([id, pl]) => ({ id, box: pl.box }));
+    const fit = fitDoor(j, p, door, others, kase);
+    if (!fit) return 'No opening found around the door. Place it in (or in front of) the opening first.';
+    get().updatePart(j.door, fit);
+    return null;
+  },
+
+  setSwing(jointId, angle) {
+    set({ swing: { ...get().swing, [jointId]: angle } });
   },
 
   updateJoint(id, patch) {
@@ -376,19 +555,6 @@ export const useStore = create<State>()((set, get) => ({
   },
 }));
 
-function jointTouches(j: Joint, ids: Set<string>): boolean {
-  switch (j.type) {
-    case 'groove':
-      return ids.has(j.panel) || ids.has(j.host);
-    case 'butt':
-    case 'mortise-tenon':
-    case 'dado':
-    case 'half-lap-t':
-      return ids.has(j.part) || ids.has(j.host);
-    default:
-      return ids.has(j.a.part) || ids.has(j.b.part);
-  }
-}
 
 // Keep a copy in the browser so a reload doesn't lose work.
 useStore.subscribe((state, prev) => {

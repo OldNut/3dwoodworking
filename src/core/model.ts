@@ -150,6 +150,50 @@ export interface GrooveJoint extends JointBase {
   offset?: number;
 }
 
+/**
+ * Other: two parts fastened together without any cut, e.g. a top held to its aprons with figure-8 fasteners.
+ * Changes no sizes; the fastener shows in the cut list notes.
+ */
+export interface OtherJoint extends JointBase {
+  type: 'other';
+  a: { part: string };
+  b: { part: string };
+  /** e.g. "figure-8 fasteners", "4 screws". */
+  fastener?: string;
+}
+
+export type HingeKind = 'butt' | 'european' | 'piano' | 'barrel' | 'no-mortise';
+export type HingeMounting = 'inset' | 'overlay' | 'lid';
+export const HINGE_KINDS: readonly HingeKind[] = ['butt', 'european', 'piano', 'barrel', 'no-mortise'];
+export const HINGE_MOUNTINGS: readonly HingeMounting[] = ['inset', 'overlay', 'lid'];
+
+/**
+ * Hinge: `door` (a door, lid or drop-front) swings on `case`. The hinges sit on the door's `side`.
+ * Changes no lengths by itself; "Fit to opening" sizes the door from the opening using the reveal or overlay.
+ */
+export interface HingeJoint extends JointBase {
+  type: 'hinge';
+  door: string;
+  side: Side;
+  case: string;
+  /** Default: butt for inset doors and lids, european for overlay doors. */
+  kind?: HingeKind;
+  /** inset: the door sits inside the opening; overlay: it covers the case front; lid: it sits on top. */
+  mounting: HingeMounting;
+  /** Number of hinges. Default by the length of the hinged side (piano: 1). */
+  count?: number;
+  /** Distance from each end of the hinged side to the nearest hinge's end. */
+  fromEnds?: number;
+  /** Butt hinge leaf length. Default by the length of the hinged side. */
+  size?: number;
+  /** Inset: gap all round. Default 1/16". */
+  reveal?: number;
+  /** Overlay: how far the door covers the case on each side. Default 1/2" (full overlay). Lid: overhang, default 0. */
+  overlay?: number;
+  /** How far it opens, degrees. Default 105 (lids 95). */
+  maxAngle?: number;
+}
+
 export type Joint =
   | ButtJoint
   | MortiseTenonJoint
@@ -160,7 +204,9 @@ export type Joint =
   | MiterJoint
   | HalfLapCornerJoint
   | HalfLapCrossJoint
-  | GrooveJoint;
+  | GrooveJoint
+  | OtherJoint
+  | HingeJoint;
 
 export type JointType = Joint['type'];
 
@@ -175,6 +221,8 @@ export const JOINT_TYPES: readonly JointType[] = [
   'half-lap-corner',
   'half-lap-cross',
   'groove',
+  'other',
+  'hinge',
 ];
 
 // ---- Project ------------------------------------------------------------
@@ -182,6 +230,17 @@ export const JOINT_TYPES: readonly JointType[] = [
 export interface ProjectSettings {
   /** Default species per stock category, e.g. { s4s: "Poplar" }. */
   defaultSpecies?: Partial<Record<StockCategory, string>>;
+}
+
+/**
+ * A named group of parts (and other assemblies) handled as one piece: selected, moved, turned and copied
+ * together. Members keep their own positions; an assembly has no position of its own.
+ */
+export interface Assembly {
+  id: string;
+  name: string;
+  /** Part ids and assembly ids. Each belongs to at most one assembly. */
+  members: string[];
 }
 
 export interface Project {
@@ -193,4 +252,6 @@ export interface Project {
   stock: StockItem[];
   parts: Part[];
   joints: Joint[];
+  /** Optional; files without assemblies leave it out. */
+  assemblies?: Assembly[];
 }

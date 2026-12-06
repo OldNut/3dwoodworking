@@ -41,13 +41,25 @@ function useShortcuts() {
       } else if (mod && key === 'd') {
         e.preventDefault();
         s.duplicateSelection();
+      } else if (mod && key === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) s.ungroupSelection();
+        else s.groupSelection();
+      } else if (mod && key === 'c') {
+        if (!s.selection.length || window.getSelection()?.toString()) return;
+        e.preventDefault();
+        s.copySelection();
+      } else if (mod && key === 'v') {
+        if (!s.clipboard) return;
+        e.preventDefault();
+        s.paste();
       } else if (mod) {
         return;
       } else if (key === 'delete' || key === 'backspace') {
         e.preventDefault();
         s.deleteSelection();
       } else if (key === 'escape') {
-        s.select([]);
+        s.exitFocus();
       } else if (key === 'r' && s.selection.length) {
         s.rotateSelection(e.shiftKey ? 0 : 1);
       } else if (key === 'f') {

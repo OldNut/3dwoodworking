@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { loadProject, solve } from '../core/index.js';
-import { drawingSheet, partMeshes } from '../drawing/index.js';
+import { drawingSheet, partMeshes, swingArcs } from '../drawing/index.js';
 import { loadManifold } from '../geometry/solids.js';
 
 const args = process.argv.slice(2);
@@ -19,5 +19,6 @@ const { svg } = drawingSheet(partMeshes(m, solved), {
   title: project.name,
   date: new Date().toLocaleDateString('en-US'),
   hidden: !args.includes('--no-hidden'),
+  swings: swingArcs(solved),
 });
 process.stdout.write(svg + '\n');

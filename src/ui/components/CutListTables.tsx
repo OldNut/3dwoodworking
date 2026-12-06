@@ -44,7 +44,10 @@ export function CutListTables({
                   onClick={onSelect ? () => onSelect(row.partIds) : undefined}
                 >
                   <td className="num">{row.qty}</td>
-                  <td>{row.names.join(', ')}</td>
+                  <td>
+                    {row.names.join(', ')}
+                    {row.assemblies.length > 0 && <span className="in-assembly"> · {row.assemblies.join(', ')}</span>}
+                  </td>
                   <td className="size">
                     {f(row.thickness)} × {f(row.width)} × {f(row.length)}
                   </td>
@@ -59,6 +62,25 @@ export function CutListTables({
           </tbody>
         </table>
       ))}
+      {cutList.hardware.length > 0 && (
+        <table className="cut-table hardware">
+          <caption>Hardware</caption>
+          <thead>
+            <tr>
+              <th className="num">Qty</th>
+              <th>Item</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cutList.hardware.map((h) => (
+              <tr key={h.item}>
+                <td className="num">{h.qty}</td>
+                <td>{h.item}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </>
   );
 }

@@ -75,7 +75,10 @@ function where(j: Joint | JointDraft) {
     case 'groove':
       return { type: j.type, panel: j.panel, side: j.side, host: j.host };
     case 'half-lap-cross':
+    case 'other':
       return { type: j.type, a: j.a.part, b: j.b.part };
+    case 'hinge':
+      return { type: j.type, door: j.door, side: j.side, case: j.case };
     default:
       return { type: j.type, a: j.a, b: j.b, ...('rabbeted' in j ? { rabbeted: j.rabbeted } : {}) };
   }
@@ -116,6 +119,6 @@ describe('suggestJoints', () => {
     const corner = at([0, 0, 0], [0, 3, 0]);
     expect(suggestJoints(flat, corner).suggestions.map((s) => s.label)).toContain('Miter');
     const cross = at([8, 0, -8], [0, 3, 0]);
-    expect(suggestJoints(flat, cross).suggestions.map((s) => s.label)).toEqual(['Half-lap (cross)']);
+    expect(suggestJoints(flat, cross).suggestions.map((s) => s.label)).toEqual(['Half-lap (cross)', 'Other']);
   });
 });

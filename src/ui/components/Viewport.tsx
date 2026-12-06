@@ -1,16 +1,21 @@
 import { Edges, GizmoHelper, GizmoViewport, Grid, Html, OrbitControls, TransformControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
   boxCenter,
+  expandItems,
+  hingedEdgeLength,
+  hingeFrame,
+  hingeParams,
+  isAssembly,
+  swingingParts,
+  swingPoint,
+  turnCenter,
   FLOOR,
   findTurns,
-  mul,
   partGeometry,
-  placePart,
-  rotationMatrix,
   type PartShape,
   snapBox,
   snapCoordinate,
@@ -43,6 +48,8 @@ interface Item {
   color: string;
   /** Real shape (tenons, cuts). Missing while a resize is being previewed. */
   shape?: PartShape;
+  /** Shown turned open on its hinge: where its center goes and how it's turned. */
+  swing?: { center: Vec3; axis: Vec3; angle: number };
 }
 
 /** Time of the last drag end, so the click that ends a drag doesn't clear the selection. */
@@ -55,34 +62,76 @@ function worldPerPixel(camera: THREE.Camera, viewportHeight: number, at: THREE.V
   return (2 * dist * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / viewportHeight;
 }
 
+/** Doors shown open: for each swinging part, its turned center and rotation. */
+function swingTransforms(solved: ReturnType<typeof useSolved>, swing: Record<string, number>, visible: Map<string, PartGeometry>) {
+  const out = new Map<string, { center: Vec3; axis: Vec3; angle: number }>();
+  for (const j of solved.project.joints) {
+    const angle = swing[j.id] ?? 0;
+    if (j.type !== 'hinge' || angle <= 0) continue;
+    const door = visible.get(j.door)?.placement;
+    const kase = visible.get(j.case)?.placement;
+    if (!door || !kase) continue;
+    const f = hingeFrame(j, hingeParams(j, hingedEdgeLength(j.side, door.dims)), door, kase);
+    for (const id of swingingParts(solved.project, j)) {
+      const g = visible.get(id);
+      if (g) out.set(id, { center: swingPoint(f, boxCenter(g.placement.box), angle), axis: f.eA, angle: (angle * Math.PI) / 180 });
+    }
+  }
+  return out;
+}
+
 export function Viewport() {
   const solved = useSolved();
   const selection = useStore((s) => s.selection);
-  const select = useStore((s) => s.select);
+  const focus = useStore((s) => s.focus);
   const preview = useStore((s) => s.preview);
   const toolMode = useStore((s) => s.toolMode);
+  const swing = useStore((s) => s.swing);
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
+    const geos = new Map<string, PartGeometry>();
+    for (const part of solved.project.parts) {
+      const stock = solved.library.get(part.stock);
+      const geo = stock && partGeometry(part, stock);
+      if (geo) geos.set(part.id, geo);
+    }
+    const swung = swingTransforms(solved, swing, geos);
     for (const part of solved.project.parts) {
       const stock = solved.library.get(part.stock);
       const p = preview && preview.id === part.id ? { ...part, ...preview } : part;
       const geo = stock && partGeometry(p, stock);
       if (!stock || !geo) continue;
       const shape = preview && preview.id === part.id ? undefined : solved.shapes.get(part.id);
-      out.push({ geo, rotation: part.rotation ?? [0, 0, 0], color: CATEGORY_COLORS[stock.category], ...(shape ? { shape } : {}) });
+      const sw = swung.get(part.id);
+      out.push({
+        geo,
+        rotation: part.rotation ?? [0, 0, 0],
+        color: CATEGORY_COLORS[stock.category],
+        ...(shape ? { shape } : {}),
+        ...(sw ? { swing: sw } : {}),
+      });
     }
     return out;
-  }, [solved, preview]);
+  }, [solved, preview, swing]);
 
-  const single = selection.length === 1 ? items.find((i) => i.geo.id === selection[0]) : undefined;
+  const project = solved.project;
+  const selectedParts = useMemo(() => new Set(expandItems(project, selection)), [project, selection]);
+  const focusParts = useMemo(() => (focus ? new Set(expandItems(project, [focus])) : null), [project, focus]);
+  const single =
+    selection.length === 1 && !isAssembly(project, selection[0]!) ? items.find((i) => i.geo.id === selection[0]) : undefined;
+  const moving = items.filter((i) => selectedParts.has(i.geo.id));
+  const focusName = focus ? project.assemblies?.find((a) => a.id === focus)?.name : undefined;
 
   return (
     <div className="viewport">
       <Canvas
         camera={{ position: [40, 35, 55], fov: 40, near: 0.1, far: 5000 }}
         onPointerMissed={(e) => {
-          if (e.type === 'click' && performance.now() - lastDragEnd > 300) select([]);
+          if (e.type === 'click' && performance.now() - lastDragEnd > 300) {
+            useStore.setState({ focus: null });
+            useStore.getState().select([]);
+          }
         }}
       >
         <color attach="background" args={['#f5f2ec']} />
@@ -100,20 +149,39 @@ export function Viewport() {
           position={[0, -0.01, 0]}
         />
         {items.map((item) => (
-          <PartMesh key={item.geo.id} item={item} selected={selection.includes(item.geo.id)} />
+          <PartMesh
+            key={item.geo.id}
+            item={item}
+            selected={selectedParts.has(item.geo.id)}
+            faded={!!focusParts && !focusParts.has(item.geo.id)}
+          />
         ))}
-        {single && <PartGizmo items={items} item={single} mode={toolMode} />}
-        {single && toolMode === 'move' && <ResizeHandles key={single.geo.id} items={items} item={single} />}
+        {moving.length > 0 && (
+          <SelectionGizmo
+            key={selection.join()}
+            items={items}
+            moving={moving}
+            mode={toolMode}
+            grouped={!single}
+          />
+        )}
+        {single && toolMode === 'move' && !single.swing && <ResizeHandles key={single.geo.id} items={items} item={single} />}
         <OrbitControls makeDefault />
         <CameraFit items={items} />
+        
         <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
           <GizmoViewport labelColor="white" axisHeadScale={0.9} />
         </GizmoHelper>
       </Canvas>
       <ViewTools />
+      {focusName && (
+        <div className="focus-banner">
+          Inside <strong>{focusName}</strong> · Esc or click outside to finish
+        </div>
+      )}
       <div className="viewport-hint">
         {toolMode === 'move'
-          ? 'Drag arrows to move · drag dots to resize · Shift-click to add to selection'
+          ? 'Drag arrows to move · drag dots to resize · Shift-click to add · double-click to go into an assembly'
           : 'Drag a ring to turn 90° · W to go back to Move'}
       </div>
     </div>
@@ -147,43 +215,66 @@ function ViewTools() {
 }
 
 const groupRefs = new Map<string, THREE.Group>();
+/** Where each part's group sits when not being dragged (its center, or turned open on a hinge). */
+const restingPose = new Map<string, { position: THREE.Vector3; quaternion: THREE.Quaternion }>();
 
-function PartMesh({ item, selected }: { item: Item; selected: boolean }) {
-  const select = useStore((s) => s.select);
-  const toggleSelect = useStore((s) => s.toggleSelect);
+function restingOf(item: Item) {
+  const c = boxCenter(item.geo.placement.box);
+  if (!item.swing) return { position: new THREE.Vector3(...c), quaternion: new THREE.Quaternion() };
+  return {
+    position: new THREE.Vector3(...item.swing.center),
+    quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...item.swing.axis), item.swing.angle),
+  };
+}
+
+function PartMesh({ item, selected, faded }: { item: Item; selected: boolean; faded: boolean }) {
+  const clickPart = useStore((s) => s.clickPart);
+  const enterAt = useStore((s) => s.enterAt);
   const snapHit = useStore((s) => s.snapHits.includes(item.geo.id));
   const xray = useStore((s) => s.xray);
   const { geo, color, shape } = item;
   const { box } = geo.placement;
   const center = boxCenter(box);
-  // The real shape is built in world orientation, centered on the part, so the group never rotates.
+  // The real shape is built in world orientation, centered on the part, so the group never rotates
+  // (except when shown open on a hinge).
   const real = useShapeGeometry(shape, center);
   const size: Vec3 = [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]];
+  const pose = restingOf(item);
+  restingPose.set(geo.id, pose);
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > 4) return; // it was an orbit drag
     e.stopPropagation();
-    if (e.shiftKey || e.metaKey) toggleSelect(geo.id);
-    else select([geo.id]);
+    clickPart(geo.id, e.shiftKey || e.metaKey);
   };
 
   const edgeColor = snapHit ? '#e07a00' : selected ? '#1c5fd4' : '#6b5638';
+  const seeThrough = xray || faded;
   return (
     <group
       ref={(g) => {
         if (g) groupRefs.set(geo.id, g);
         else groupRefs.delete(geo.id);
       }}
-      position={center}
+      position={pose.position}
+      quaternion={pose.quaternion}
     >
-      <mesh onClick={onClick} geometry={real ?? undefined} renderOrder={xray ? 1 : 0}>
+      <mesh
+        onClick={onClick}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          enterAt(geo.id);
+        }}
+        geometry={real ?? undefined}
+        renderOrder={seeThrough ? 1 : 0}
+      >
         {!real && <boxGeometry args={size} />}
         <meshStandardMaterial
           color={selected ? '#9cc2ff' : color}
           roughness={0.85}
-          transparent={xray}
-          opacity={xray ? 0.28 : 1}
-          depthWrite={!xray}
+          transparent={seeThrough}
+          opacity={xray ? 0.28 : faded ? 0.35 : 1}
+          depthWrite={!seeThrough}
           side={xray ? THREE.DoubleSide : THREE.FrontSide}
         />
         <Edges color={edgeColor} lineWidth={selected || snapHit ? 2 : 1} threshold={20} />
@@ -192,98 +283,117 @@ function PartMesh({ item, selected }: { item: Item; selected: boolean }) {
   );
 }
 
-/**
- * The 3D group of a part, once it exists. Re-renders when the group appears, which matters when a part
- * is selected in the same update that creates it (e.g. just added).
- */
-function useGroupRef(id: string) {
-  const ref = useRef<THREE.Group | null>(null);
-  const [, setTick] = useState(0);
-  ref.current = groupRefs.get(id) ?? null;
-  useLayoutEffect(() => {
-    if ((groupRefs.get(id) ?? null) !== ref.current) setTick((t) => t + 1);
-  });
-  return ref;
-}
-
 // ---- Move and rotate ----------------------------------------------------------
 
 /**
- * One transform control that follows the selected part: arrows in Move mode (snapping to other parts and
- * the floor), rings in Rotate mode (90° steps about the part's center). It stays mounted and is re-attached
- * when the selection changes, so a stale copy never lingers on the previous part.
+ * Arrows (Move) or rings (Rotate) for everything selected, at the center of its box. Dragging moves or turns
+ * all the selected parts together; on release the change is committed as one step. In Move mode the box
+ * snaps to other parts and the floor.
  */
-function PartGizmo({ items, item, mode }: { items: Item[]; item: Item; mode: 'move' | 'rotate' }) {
-  const updatePart = useStore((s) => s.updatePart);
+function SelectionGizmo({ items, moving, mode, grouped }: { items: Item[]; moving: Item[]; mode: 'move' | 'rotate'; grouped: boolean }) {
+  const moveSelection = useStore((s) => s.moveSelection);
+  const turnSelection = useStore((s) => s.turnSelection);
   const setSnapHits = useStore((s) => s.setSnapHits);
   const snapping = useStore((s) => s.snapping);
   const camera = useThree((s) => s.camera);
   const height = useThree((s) => s.size.height);
-  const id = item.geo.id;
-  const objectRef = useGroupRef(id);
-  const group = objectRef.current;
-  if (!group) return null;
+  const [proxy, setProxy] = useState<THREE.Group | null>(null);
 
-  const { box, dims } = item.geo.placement;
+  const ids = new Set(moving.map((i) => i.geo.id));
+  const box: Box = {
+    min: [0, 1, 2].map((a) => Math.min(...moving.map((i) => i.geo.placement.box.min[a]!))) as Vec3,
+    max: [0, 1, 2].map((a) => Math.max(...moving.map((i) => i.geo.placement.box.max[a]!))) as Vec3,
+  };
   const center = boxCenter(box);
-  const otherItems = items.filter((i) => i.geo.id !== id);
+  const otherItems = items.filter((i) => !ids.has(i.geo.id));
   const others: Box[] = otherItems.map((i) => i.geo.placement.box);
 
   const delta = (): Vec3 => {
-    const p = group.position;
+    const p = proxy!.position;
     return [p.x - center[0], p.y - center[1], p.z - center[2]];
   };
 
-  const finishMove = () => {
-    setSnapHits([]);
-    const d = delta();
-    if (d.every((x) => Math.abs(x) < 1e-6)) return;
-    updatePart(id, { position: [tidy(box.min[0] + d[0]), tidy(box.min[1] + d[1]), tidy(box.min[2] + d[2])] });
+  /** Put the proxy and every part back where they rest (the commit then moves them for real). */
+  const reset = () => {
+    proxy!.position.set(...center);
+    proxy!.quaternion.identity();
+    for (const i of moving) {
+      const g = groupRefs.get(i.geo.id);
+      const pose = restingPose.get(i.geo.id);
+      if (g && pose) {
+        g.position.copy(pose.position);
+        g.quaternion.copy(pose.quaternion);
+      }
+    }
   };
 
-  const finishRotate = () => {
-    // The group starts unrotated, so its rotation is the turn the user just made.
-    const e = new THREE.Matrix4().makeRotationFromQuaternion(group.quaternion).elements;
-    group.quaternion.identity();
+  const follow = () => {
+    const c = new THREE.Vector3(...center);
+    for (const i of moving) {
+      const g = groupRefs.get(i.geo.id);
+      const pose = restingPose.get(i.geo.id);
+      if (!g || !pose) continue;
+      if (mode === 'move') g.position.copy(pose.position).add(proxy!.position).sub(c);
+      else {
+        g.position.copy(pose.position).sub(c).applyQuaternion(proxy!.quaternion).add(c);
+        g.quaternion.copy(proxy!.quaternion).multiply(pose.quaternion);
+      }
+    }
+  };
+
+  const finish = () => {
+    setSnapHits([]);
+    if (mode === 'move') {
+      const d = delta();
+      reset();
+      if (d.some((x) => Math.abs(x) > 1e-6)) moveSelection(d);
+      return;
+    }
+    // The proxy starts unrotated, so its rotation is the turn the user just made.
+    const e = new THREE.Matrix4().makeRotationFromQuaternion(proxy!.quaternion).elements;
+    reset();
     const turn = [0, 1, 2].map((r) => [0, 1, 2].map((c) => Math.round(e[c * 4 + r]!) + 0)) as Mat3;
-    let rotation: Vec3;
+    if (turn.every((row, r) => row.every((v, c) => v === (r === c ? 1 : 0)))) return;
     try {
-      rotation = findTurns(mul(turn, rotationMatrix(item.rotation)));
+      findTurns(turn); // a proper quarter-turn rotation?
     } catch {
       return;
     }
-    if (rotation.every((v, i) => v === item.rotation[i])) return;
-    const after = placePart(dims, [0, 0, 0], rotation).box;
-    const position = [0, 1, 2].map((a) => tidy(center[a]! - (after.max[a]! - after.min[a]!) / 2)) as Vec3;
-    updatePart(id, { rotation, position });
+    turnSelection(turn, grouped ? turnCenter(box) : center);
   };
 
   return (
-    <TransformControls
-      object={group}
-      mode={mode === 'move' ? 'translate' : 'rotate'}
-      space="world"
-      translationSnap={snapping ? GRID : null}
-      rotationSnap={Math.PI / 2}
-      size={1.1}
-      onObjectChange={() => {
-        if (mode !== 'move' || !snapping) return;
-        const d = delta();
-        const moved: Box = {
-          min: [box.min[0] + d[0], box.min[1] + d[1], box.min[2] + d[2]],
-          max: [box.max[0] + d[0], box.max[1] + d[1], box.max[2] + d[2]],
-        };
-        const tol = SNAP_PIXELS * worldPerPixel(camera, height, group.position);
-        const { offset, hits } = snapBox(moved, others, tol);
-        group.position.set(center[0] + d[0] + offset[0], center[1] + d[1] + offset[1], center[2] + d[2] + offset[2]);
-        setSnapHits(hits.filter((h) => h !== FLOOR).map((h) => otherItems[h]!.geo.id));
-      }}
-      onMouseUp={() => {
-        lastDragEnd = performance.now();
-        if (mode === 'move') finishMove();
-        else finishRotate();
-      }}
-    />
+    <>
+      <group ref={setProxy} position={center} />
+      {proxy && (
+        <TransformControls
+          object={proxy}
+          mode={mode === 'move' ? 'translate' : 'rotate'}
+          space="world"
+          translationSnap={snapping ? GRID : null}
+          rotationSnap={Math.PI / 2}
+          size={1.1}
+          onObjectChange={() => {
+            if (mode === 'move' && snapping) {
+              const d = delta();
+              const moved: Box = {
+                min: [box.min[0] + d[0], box.min[1] + d[1], box.min[2] + d[2]],
+                max: [box.max[0] + d[0], box.max[1] + d[1], box.max[2] + d[2]],
+              };
+              const tol = SNAP_PIXELS * worldPerPixel(camera, height, proxy.position);
+              const { offset, hits } = snapBox(moved, others, tol);
+              proxy.position.set(center[0] + d[0] + offset[0], center[1] + d[1] + offset[1], center[2] + d[2] + offset[2]);
+              setSnapHits(hits.filter((h) => h !== FLOOR).map((h) => otherItems[h]!.geo.id));
+            }
+            follow();
+          }}
+          onMouseUp={() => {
+            lastDragEnd = performance.now();
+            finish();
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -457,6 +567,8 @@ function ResizeDot({
 }
 
 // ---- Camera ---------------------------------------------------------------------
+
+/** In development, expose the scene for debugging (window.woodcadScene). */
 
 /** Points the camera at everything when a project loads or Fit is pressed. */
 function CameraFit({ items }: { items: Item[] }) {

@@ -20,7 +20,7 @@ export interface Allowance {
   amount: number;
 }
 
-export type FeatureKind = 'tenon' | 'mortise' | 'dado' | 'rabbet' | 'miter' | 'lap' | 'groove' | 'fastener';
+export type FeatureKind = 'tenon' | 'mortise' | 'dado' | 'rabbet' | 'miter' | 'lap' | 'groove' | 'fastener' | 'hinge';
 
 /** Something cut into (or done to) a part because of a joint. Feeds cut list notes and, later, geometry. */
 export interface Feature {

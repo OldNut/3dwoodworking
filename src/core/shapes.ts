@@ -3,8 +3,9 @@
 // checked here and turned into meshes by the 3D view (or drawings later).
 
 import { atOnHost, partGeometry } from './connect.js';
-import type { Feature, JointResult } from './joints/index.js';
-import type { Joint, Part, Project, Side, Vec3 } from './model.js';
+import { jointParts, type Feature, type JointResult } from './joints/index.js';
+import { CUP_DEPTH, CUP_DIAMETER, CUP_EDGE, hingeCenters, hingedEdgeLength, hingeFrame, hingeParams, LEAF_DEPTH, swingHit, swingingParts } from './hinges.js';
+import type { HingeJoint, Joint, Part, Project, Side, Vec3 } from './model.js';
 import { overlapExtents, sidePlanes, type Axis, type Box, type Placement } from './placement.js';
 import type { StockLibrary } from './stock.js';
 
@@ -25,7 +26,18 @@ export interface PrismSolid {
   w1: number;
 }
 
-export type Solid = BoxSolid | PrismSolid;
+/** A round hole or peg along `axis`, from h0 to h1. */
+export interface CylinderSolid {
+  kind: 'cylinder';
+  axis: Axis;
+  /** Center of the circle (the coordinate along `axis` is ignored). */
+  center: Vec3;
+  radius: number;
+  h0: number;
+  h1: number;
+}
+
+export type Solid = BoxSolid | PrismSolid | CylinderSolid;
 
 export interface PartShape {
   id: string;
@@ -217,18 +229,70 @@ export function buildShapes(input: ShapeInput): ShapeResult {
         sub(j.b.part, prism([[ea, eb], [ua, vb], [ua, eb]]));
         break;
       }
+      case 'hinge':
+        hingeCuts(j, visible, sub);
+        break;
       case 'butt':
       case 'butt-corner':
+      case 'other':
         break;
     }
   }
   return { shapes, tenons, bodies };
 }
 
+function span(a: number, b: number): [number, number] {
+  return a < b ? [a, b] : [b, a];
+}
+
+/** Leaf mortises for butt hinges (inset doors and lids) and cup bores for European hinges. */
+function hingeCuts(j: HingeJoint, visible: Map<string, Placement>, sub: (id: string, s: Solid) => void): void {
+  const door = visible.get(j.door);
+  const kase = visible.get(j.case);
+  if (!door || !kase) return;
+  const p = hingeParams(j, hingedEdgeLength(j.side, door.dims));
+  const f = hingeFrame(j, p, door, kase);
+  const { lateral, along, thick } = f;
+  const centers = hingeCenters(p, door.box.min[along], door.box.max[along]);
+  const make = (ranges: Record<Axis, [number, number]>): BoxSolid =>
+    box([ranges[0][0], ranges[1][0], ranges[2][0]], [ranges[0][1], ranges[1][1], ranges[2][1]]);
+  const T = door.box.max[thick] - door.box.min[thick];
+
+  if (p.kind === 'butt' && j.mounting === 'inset') {
+    const caseFace = [kase.box.min[lateral], kase.box.max[lateral]].reduce((a, b) => (Math.abs(b - f.sideAt) < Math.abs(a - f.sideAt) ? b : a));
+    const across = span(f.front, f.front - f.out * Math.max(T - 1 / 8, T / 2));
+    for (const c of centers) {
+      const a = span(c - p.size / 2, c + p.size / 2);
+      const ranges = { [lateral]: span(f.sideAt, f.sideAt - f.sideSign * LEAF_DEPTH), [thick]: across, [along]: a } as Record<Axis, [number, number]>;
+      sub(j.door, make(ranges));
+      sub(j.case, make({ ...ranges, [lateral]: span(caseFace, caseFace + f.sideSign * LEAF_DEPTH) } as Record<Axis, [number, number]>));
+    }
+  } else if (p.kind === 'butt' && j.mounting === 'lid') {
+    const leaf = Math.min(1, kase.box.max[lateral] - kase.box.min[lateral]);
+    for (const c of centers) {
+      const ranges = {
+        [lateral]: span(f.sideAt, f.sideAt - f.sideSign * leaf),
+        [thick]: span(f.back, f.back + f.out * LEAF_DEPTH),
+        [along]: span(c - p.size / 2, c + p.size / 2),
+      } as Record<Axis, [number, number]>;
+      sub(j.door, make(ranges));
+      sub(j.case, make({ ...ranges, [thick]: span(f.back, f.back - f.out * LEAF_DEPTH) } as Record<Axis, [number, number]>));
+    }
+  } else if (p.kind === 'european') {
+    const [h0, h1] = span(f.back, f.back + f.out * CUP_DEPTH);
+    for (const c of centers) {
+      const center: Vec3 = [0, 0, 0];
+      center[lateral] = f.sideAt - f.sideSign * (CUP_EDGE + CUP_DIAMETER / 2);
+      center[along] = c;
+      sub(j.door, { kind: 'cylinder', axis: thick, center, radius: CUP_DIAMETER / 2, h0, h1 });
+    }
+  }
+}
+
 // ---- Checks that need positions ---------------------------------------------------
 
 export interface GeometryIssue {
-  kind: 'apart' | 'tenons';
+  kind: 'apart' | 'tenons' | 'swing';
   message: string;
   joint?: string;
   part?: string;
@@ -244,6 +308,18 @@ export function geometryIssues(input: ShapeInput, result: ShapeResult, names: (i
   const visible = visiblePlacements(input.project, input.library);
 
   for (const j of input.project.joints) {
+    if (j.type === 'hinge') {
+      const hit = hingeHit(j, input.project, visible);
+      if (hit) {
+        issues.push({
+          kind: 'swing',
+          joint: j.id,
+          part: j.door,
+          message: `${names(j.door)} hits ${names(hit.part)} when opened to ${hit.angle}°. Move it, or lower the hinge's opening angle.`,
+        });
+      }
+      continue; // an inset door doesn't touch its case, so skip the "no longer meet" check
+    }
     const ids = jointPartIds(j);
     const [a, b] = ids.map((id) => visible.get(id));
     if (a && b && !touches(a.box, b.box)) {
@@ -271,18 +347,21 @@ export function geometryIssues(input: ShapeInput, result: ShapeResult, names: (i
   return issues;
 }
 
+function hingeHit(j: HingeJoint, project: Project, visible: Map<string, Placement>) {
+  const door = visible.get(j.door);
+  const kase = visible.get(j.case);
+  if (!door || !kase) return undefined;
+  const p = hingeParams(j, hingedEdgeLength(j.side, door.dims));
+  const f = hingeFrame(j, p, door, kase);
+  const movers = swingingParts(project, j);
+  const moving = movers.map((id) => visible.get(id)).filter((x): x is Placement => !!x);
+  const others = [...visible].filter(([id]) => !movers.includes(id)).map(([id, pl]) => ({ id, box: pl.box }));
+  return swingHit(f, p.maxAngle, moving, others);
+}
+
 function jointPartIds(j: Joint): [string, string] {
-  switch (j.type) {
-    case 'butt':
-    case 'mortise-tenon':
-    case 'dado':
-    case 'half-lap-t':
-      return [j.part, j.host];
-    case 'groove':
-      return [j.panel, j.host];
-    default:
-      return [j.a.part, j.b.part];
-  }
+  const [a, b] = jointParts(j);
+  return [a!, b!];
 }
 
 /**

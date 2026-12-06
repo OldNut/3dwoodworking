@@ -39,6 +39,22 @@ export function useShapeGeometry(shape: PartShape | undefined, center: Vec3): TH
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m, key]);
-  useEffect(() => () => geometry?.dispose(), [geometry]);
+  useEffect(() => {
+    if (!geometry) return;
+    users.set(geometry, (users.get(geometry) ?? 0) + 1);
+    return () => {
+      users.set(geometry, users.get(geometry)! - 1);
+      // Wait a tick: React (StrictMode, remounts) may take it straight back.
+      setTimeout(() => {
+        if (users.get(geometry) === 0) {
+          users.delete(geometry);
+          geometry.dispose();
+        }
+      });
+    };
+  }, [geometry]);
   return geometry;
 }
+
+/** How many mounted components use each geometry; it is freed once nothing has for a tick. */
+const users = new WeakMap<THREE.BufferGeometry, number>();

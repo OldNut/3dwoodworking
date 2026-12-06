@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { buildCutList } from '../../core/index.js';
-import { drawingSheet, partMeshes } from '../../drawing/index.js';
+import { drawingSheet, partMeshes, swingArcs } from '../../drawing/index.js';
 import { useManifold } from '../partGeometry.js';
 import { useSolved, useStore } from '../store.js';
 import { CutListTables } from './CutListTables.js';
@@ -34,7 +34,7 @@ export function PrintView() {
 
   const sheet = useMemo(() => {
     if (!m || !drawing) return null;
-    return drawingSheet(partMeshes(m, solved), { title: solved.project.name, date, hidden });
+    return drawingSheet(partMeshes(m, solved), { title: solved.project.name, date, hidden, swings: swingArcs(solved) });
   }, [m, solved, drawing, hidden, date]);
   const list = useMemo(() => buildCutList(solved), [solved]);
   const issues = solved.issues;

@@ -2,7 +2,7 @@
 // overall dimensions and a title block, as one landscape US Letter sheet of SVG.
 
 import { formatInches } from '../core/units.js';
-import { projectView, type PartMesh, type Segment, type Vec2, type View } from './views.js';
+import { projectView, VIEW_AXES, type PartMesh, type Segment, type Vec2, type Vec3, type View, type ViewName } from './views.js';
 
 /** Printable area of a landscape Letter page inside 0.4" print margins. */
 export const SHEET = { width: 10.2, height: 7.6 };
@@ -16,6 +16,25 @@ export interface SheetOptions {
   date: string;
   /** Draw hidden edges dashed. Default true. */
   hidden?: boolean;
+  /** Door and lid swings, drawn as dashed arcs in the view that looks along the hinge pin. */
+  swings?: Swing[];
+}
+
+export interface Swing {
+  pivot: Vec3;
+  /** Pin direction. */
+  axis: Vec3;
+  /** The free edge's path from shut to fully open. */
+  points: Vec3[];
+}
+
+/** A swing's arc in one view, in that view's (u, v) coordinates, or undefined if seen edge-on. */
+function swingIn(view: ViewName, sw: Swing): { pivot: Vec2; points: Vec2[] } | undefined {
+  const { u, v, w } = VIEW_AXES[view];
+  const d = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  if (Math.abs(d(sw.axis, w)) < 0.99) return undefined;
+  const p = (q: Vec3): Vec2 => [d(q, u), d(q, v)];
+  return { pivot: p(sw.pivot), points: sw.points.map(p) };
 }
 
 export interface SheetLayout {
@@ -120,7 +139,7 @@ interface Plan {
 }
 
 /** Pick the largest ruler scale that fits the three views and still leaves room for the isometric view. */
-function plan(width: number, depth: number, height: number): Plan {
+function plan(width: number, depth: number, height: number, topExtra = 0): Plan {
   const left = INSET + DIM_ROOM;
   const right = SHEET.width - INSET;
   const top = INSET + 0.2;
@@ -132,20 +151,20 @@ function plan(width: number, depth: number, height: number): Plan {
     const D = depth * s;
     const H = height * s;
     const frontTop = bottom - H;
-    const topTop = frontTop - GAP - D;
+    const topTop = frontTop - GAP - topExtra * s - D;
     const sideX = left + W + GAP;
     const sideRight = sideX + D;
     const p: Plan = {
       scale: n,
       front: { x: left, y: bottom },
-      top: { x: left, y: frontTop - GAP },
+      top: { x: left, y: frontTop - GAP - topExtra * s },
       right: { x: sideX, y: bottom },
       iso: { x: 0, y: 0, w: 0, h: 0 },
     };
     fallback = p;
     if (topTop < top || sideRight + DIM_ROOM > right) continue;
     // The isometric view goes above the side view, or in a column right of it, whichever is bigger.
-    const above: Box = { x: sideX, y: top, w: right - sideX, h: frontTop - GAP - top };
+    const above: Box = { x: sideX, y: top, w: right - sideX, h: frontTop - GAP - top - 0.3 };
     const beside: Box = { x: sideRight + GAP, y: top, w: right - sideRight - GAP, h: bottom + DIM_ROOM - top };
     const best = Math.min(above.w, above.h) >= Math.min(beside.w, beside.h) ? above : beside;
     if (Math.min(best.w, best.h) < MIN_ISO) continue;
@@ -164,6 +183,7 @@ const STYLE = `
   .edge { stroke: #000; stroke-width: 0.012; stroke-linecap: round; }
   .hidden { stroke: #555; stroke-width: 0.008; stroke-dasharray: 0.06 0.035; }
   .dim { stroke: #333; stroke-width: 0.005; }
+  .swing { fill: none; stroke: #555; stroke-width: 0.007; stroke-dasharray: 0.04 0.03; }
   .arrow { fill: #333; }
   text { font-family: -apple-system, Helvetica, Arial, sans-serif; fill: #000; }
   .dimtext { font-size: 0.11px; text-anchor: middle; }
@@ -187,7 +207,11 @@ export function drawingSheet(meshes: PartMesh[], options: SheetOptions): { svg: 
     const iso = projectView(meshes, 'iso');
     const [width, height] = size(front);
     const depth = size(right)[0];
-    const p = plan(width, depth, height);
+    const swings = options.swings ?? [];
+    // Room under the top view for door arcs swinging out toward the front.
+    const topArcs = swings.map((sw) => swingIn('top', sw)).filter((x) => !!x);
+    const arcLow = Math.min(top.min[1], ...topArcs.flatMap((a) => a.points.map((q) => q[1])));
+    const p = plan(width, depth, height, Math.max(0, top.min[1] - arcLow));
     const s = 1 / p.scale;
     layout = { scale: p.scale, width, depth, height };
     scaleText = `1:${p.scale}`;
@@ -198,6 +222,19 @@ export function drawingSheet(meshes: PartMesh[], options: SheetOptions): { svg: 
     drawSegments(svg, pf, front.segments, showHidden);
     drawSegments(svg, pt, top.segments, showHidden);
     drawSegments(svg, pr, right.segments, showHidden);
+    for (const [placed, name] of [
+      [pf, 'front'],
+      [pt, 'top'],
+      [pr, 'right'],
+    ] as const) {
+      for (const sw of swings) {
+        const arc = swingIn(name, sw);
+        if (!arc) continue;
+        const pts = arc.points.map((q) => toPaper(placed, q));
+        svg.parts.push(`<polyline class="swing" points="${pts.map((q) => `${num(q[0])},${num(q[1])}`).join(' ')}"/>`);
+        svg.line(toPaper(placed, arc.pivot), pts[pts.length - 1]!, 'swing');
+      }
+    }
 
     const W = width * s;
     const D = depth * s;

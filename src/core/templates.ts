@@ -2,7 +2,8 @@
 // Everything they make can be edited afterwards like any hand-built part.
 
 import { nearestChisel, defaultTenonLength } from './joints/mortiseTenon.js';
-import { PROJECT_FORMAT, PROJECT_VERSION, type Joint, type Part, type Project, type Vec3 } from './model.js';
+import { partGeometry } from './connect.js';
+import { PROJECT_FORMAT, PROJECT_VERSION, type Assembly, type Joint, type Part, type Project, type Vec3 } from './model.js';
 import { StockLibrary, type StockItem } from './stock.js';
 import { formatInches, roundDownTo } from './units.js';
 
@@ -153,6 +154,24 @@ export function tableBase(params: TableBaseParams): Project {
     }
   }
 
+  const assemblies: Assembly[] = [
+    { id: 'base', name: 'Base', members: parts.filter((p) => p.id.startsWith('leg') || p.id.startsWith('apron')).map((p) => p.id) },
+  ];
+  const tops = parts.filter((p) => p.id.startsWith('top')).map((p) => p.id);
+  if (tops.length) {
+    assemblies.push({ id: 'top-asm', name: 'Top', members: tops });
+    // The top sits on the aprons, held with fasteners.
+    for (const apron of ['apron-f', 'apron-b', 'apron-l', 'apron-r']) {
+      for (const t of tops) {
+        const a = parts.find((p) => p.id === apron)!;
+        const b = parts.find((p) => p.id === t)!;
+        if (overlapsInPlan(a, b, library)) {
+          joints.push({ id: `fix-${apron.slice(6)}-${t}`, type: 'other', a: { part: apron }, b: { part: t }, fastener: 'tabletop fasteners' });
+        }
+      }
+    }
+  }
+
   return {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -161,7 +180,15 @@ export function tableBase(params: TableBaseParams): Project {
     stock: [],
     parts,
     joints,
+    assemblies,
   };
+}
+
+/** Do two parts overlap when seen from above (so one can sit on the other)? */
+function overlapsInPlan(a: Part, b: Part, library: StockLibrary): boolean {
+  const ga = partGeometry(a, library.get(a.stock)!)!.placement.box;
+  const gb = partGeometry(b, library.get(b.stock)!)!.placement.box;
+  return [0, 2].every((i) => ga.min[i]! < gb.max[i]! - EPS && gb.min[i]! < ga.max[i]! - EPS);
 }
 
 // ---- Box ----------------------------------------------------------------------

@@ -1,6 +1,8 @@
 // Cut list: identical parts merged, grouped by stock and species, with shop notes and totals.
 
-import type { Feature } from './joints/index.js';
+import { ancestors } from './assemblies.js';
+import { hingedEdgeLength } from './hinges.js';
+import { hingeHardware, type Feature } from './joints/index.js';
 import type { SolvedPart, SolvedProject } from './solve.js';
 import { STOCK_CATEGORIES, type StockItem } from './stock.js';
 import { DISPLAY_DENOMINATOR, formatInches } from './units.js';
@@ -10,6 +12,8 @@ export interface CutListRow {
   /** Distinct part names in this row, e.g. ["Front apron", "Back apron"]. */
   names: string[];
   partIds: string[];
+  /** Outermost assemblies these parts belong to, e.g. ["Top"]. */
+  assemblies: string[];
   thickness: number;
   width: number;
   length: number;
@@ -35,9 +39,16 @@ export interface CutListSection {
   sheet?: SheetEstimate;
 }
 
+export interface HardwareItem {
+  qty: number;
+  item: string;
+}
+
 export interface CutList {
   name: string;
   sections: CutListSection[];
+  /** Things to buy besides wood (hinges), with quantities added up. */
+  hardware: HardwareItem[];
 }
 
 /** Turn a part's joint features into shop notes, e.g. "tenon ..., both ends" or "2× mortise ...". */
@@ -81,13 +92,16 @@ export function buildCutList(solved: SolvedProject): CutList {
     const rowKey = [sectionKey, q(sp.thickness), q(sp.cutWidth), q(sp.cutLength), ...notes].join('|');
     let row = rowsByKey.get(rowKey);
     if (!row) {
-      row = { qty: 0, names: [], partIds: [], thickness: sp.thickness, width: sp.cutWidth, length: sp.cutLength, notes };
+      row = { qty: 0, names: [], partIds: [], assemblies: [], thickness: sp.thickness, width: sp.cutWidth, length: sp.cutLength, notes };
       rowsByKey.set(rowKey, row);
       section.rows.push(row);
     }
     row.qty++;
     row.partIds.push(sp.part.id);
     if (!row.names.includes(sp.part.name)) row.names.push(sp.part.name);
+    const outer = ancestors(solved.project, sp.part.id).at(-1);
+    const asmName = outer && solved.project.assemblies?.find((a) => a.id === outer)?.name;
+    if (asmName && !row.assemblies.includes(asmName)) row.assemblies.push(asmName);
   }
 
   const partsById = new Map<string, SolvedPart>(solved.parts.map((p) => [p.part.id, p]));
@@ -110,7 +124,19 @@ export function buildCutList(solved: SolvedProject): CutList {
       lib.indexOf(a.stock.id) - lib.indexOf(b.stock.id) ||
       (a.species ?? '').localeCompare(b.species ?? ''),
   );
-  return { name: solved.project.name, sections: ordered };
+  return { name: solved.project.name, sections: ordered, hardware: hardwareList(solved) };
+}
+
+function hardwareList(solved: SolvedProject): HardwareItem[] {
+  const totals = new Map<string, number>();
+  for (const j of solved.project.joints) {
+    if (j.type !== 'hinge' || !solved.joints.has(j.id)) continue;
+    const door = solved.parts.find((p) => p.part.id === j.door);
+    if (!door) continue;
+    const h = hingeHardware(j, hingedEdgeLength(j.side, door));
+    totals.set(h.item, (totals.get(h.item) ?? 0) + h.qty);
+  }
+  return [...totals].map(([item, qty]) => ({ qty, item }));
 }
 
 // ---- Plain-text output --------------------------------------------------
@@ -162,6 +188,11 @@ export function formatCutListText(cutList: CutList, issues: SolvedProject['issue
         `  Total: ${sqft} sq ft ≈ ${s.sheetsByArea.toFixed(2)} of a ${s.sheetWidth / 12}×${s.sheetLength / 12} sheet (by area only; allow for saw kerf and layout)`,
       );
     }
+  }
+
+  if (cutList.hardware.length) {
+    lines.push('', 'Hardware');
+    for (const h of cutList.hardware) lines.push(`  ${String(h.qty).padStart(3)}  ${h.item}`);
   }
 
   const errors = issues.filter((i) => i.level === 'error');

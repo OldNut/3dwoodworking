@@ -10,3 +10,5 @@ export * from './connect.js';
 export * from './anchors.js';
 export * from './shapes.js';
 export * from './templates.js';
+export * from './assemblies.js';
+export * from './hinges.js';

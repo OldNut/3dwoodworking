@@ -1,6 +1,7 @@
 // File and example actions, shared by the toolbar and keyboard shortcuts.
 
 import bookcase from '../../fixtures/bookcase.json';
+import cabinet from '../../fixtures/cabinet.json';
 import sideTable from '../../fixtures/side-table.json';
 import { loadProject, parseProject, ProjectLoadError, serializeProject, type Project } from '../core/index.js';
 import { fileNameFor, forgetFileHandle, openProjectFile, saveProjectFile } from './files.js';
@@ -50,6 +51,7 @@ export async function saveProject(saveAs: boolean) {
 export const EXAMPLES = [
   { id: 'side-table', label: 'Side table (mortise & tenon)', data: sideTable },
   { id: 'bookcase', label: 'Plywood bookcase (dados)', data: bookcase },
+  { id: 'cabinet', label: 'Wall cabinet (hinged door)', data: cabinet },
 ].map((ex) => ({
   ...ex,
   load() {
