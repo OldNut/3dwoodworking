@@ -3,12 +3,14 @@
 import { create } from 'zustand';
 import {
   JOINT_TYPES,
+  jointSides,
   PROJECT_FORMAT,
   PROJECT_VERSION,
   partGeometry,
   rotateAboutCenter,
   solve,
   StockLibrary,
+  JOINT_NAMES,
   type Axis,
   type Joint,
   type JointDraft,
@@ -38,6 +40,15 @@ interface State {
   /** Bumped to ask the 3D view to fit the whole project. */
   viewVersion: number;
   showCutList: boolean;
+  /** Snap to other parts, the floor and a 1/16" grid while moving and resizing. */
+  snapping: boolean;
+  toolMode: ToolMode;
+  /** Live, uncommitted change while dragging a resize handle. */
+  preview: PartPreview | null;
+  /** Parts (ids) the current drag is snapped against, for highlighting. */
+  snapHits: string[];
+  /** A short message shown after an action, e.g. "Replaced Rabbet with Butt (corner)". */
+  notice: string | null;
 
   commit(change: (draft: Project) => void): void;
   replaceProject(project: Project, fileName: string | null): void;
@@ -50,6 +61,10 @@ interface State {
   selectJoint(id: string | null): void;
   fitView(): void;
   toggleCutList(): void;
+  toggleSnapping(): void;
+  setToolMode(mode: ToolMode): void;
+  setPreview(preview: PartPreview | null): void;
+  setSnapHits(ids: string[]): void;
 
   addPart(stockId: string): void;
   updatePart(id: string, patch: Partial<Part>): void;
@@ -61,6 +76,17 @@ interface State {
   updateJoint(id: string, patch: Record<string, unknown>): void;
   deleteJoint(id: string): void;
 }
+
+export type ToolMode = 'move' | 'rotate';
+
+export interface PartPreview {
+  id: string;
+  length?: number;
+  width?: number;
+  position?: Vec3;
+}
+
+const SNAP_KEY = 'woodcad:snapping';
 
 function nextId(prefix: string, taken: Iterable<string>): string {
   const used = new Set(taken);
@@ -110,6 +136,11 @@ export const useStore = create<State>()((set, get) => ({
   dirty: false,
   viewVersion: 0,
   showCutList: true,
+  snapping: typeof localStorage === 'undefined' || localStorage.getItem(SNAP_KEY) !== 'off',
+  toolMode: 'move',
+  preview: null,
+  snapHits: [],
+  notice: null,
 
   commit(change) {
     const { project, past } = get();
@@ -155,7 +186,11 @@ export const useStore = create<State>()((set, get) => ({
     const { project, selectedJoint } = get();
     const exists = new Set(project.parts.map((p) => p.id));
     const jointExists = project.joints.some((j) => j.id === selectedJoint);
-    set({ selection: ids.filter((id) => exists.has(id)), selectedJoint: jointExists && ids.length === 0 ? selectedJoint : null });
+    set({
+      selection: ids.filter((id) => exists.has(id)),
+      selectedJoint: jointExists && ids.length === 0 ? selectedJoint : null,
+      notice: null,
+    });
   },
 
   toggleSelect(id) {
@@ -164,7 +199,7 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   selectJoint(id) {
-    set({ selectedJoint: id, selection: [] });
+    set({ selectedJoint: id, selection: [], notice: null });
   },
 
   fitView() {
@@ -173,6 +208,29 @@ export const useStore = create<State>()((set, get) => ({
 
   toggleCutList() {
     set({ showCutList: !get().showCutList });
+  },
+
+  toggleSnapping() {
+    const snapping = !get().snapping;
+    try {
+      localStorage.setItem(SNAP_KEY, snapping ? 'on' : 'off');
+    } catch {
+      /* ignore */
+    }
+    set({ snapping });
+  },
+
+  setToolMode(toolMode) {
+    set({ toolMode });
+  },
+
+  setPreview(preview) {
+    set({ preview });
+  },
+
+  setSnapHits(snapHits) {
+    const prev = get().snapHits;
+    if (prev.length !== snapHits.length || prev.some((id, i) => id !== snapHits[i])) set({ snapHits });
   },
 
   addPart(stockId) {
@@ -258,11 +316,19 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   addJoint(draft) {
-    const id = nextId('j', get().project.joints.map((j) => j.id));
+    const { project } = get();
+    const id = nextId('j', project.joints.map((j) => j.id));
+    const joint = { ...draft, id } as Joint;
+    // Each end or edge of a part takes one joint: a new joint replaces any already on the same sides.
+    const claimed = new Set(jointSides(joint).map((s) => `${s.part}|${s.side}`));
+    const replaced = project.joints.filter((j) => jointSides(j).some((s) => claimed.has(`${s.part}|${s.side}`)));
+    const gone = new Set(replaced.map((j) => j.id));
     get().commit((d) => {
-      d.joints.push({ ...draft, id } as Joint);
+      d.joints = d.joints.filter((j) => !gone.has(j.id));
+      d.joints.push(joint);
     });
-    set({ selectedJoint: id, selection: [] });
+    const names = [...new Set(replaced.map((j) => JOINT_NAMES[j.type]))].join(', ');
+    set({ selectedJoint: id, selection: [], notice: replaced.length ? `Replaced ${names} with ${JOINT_NAMES[joint.type]}.` : null });
     return id;
   },
 

@@ -43,6 +43,12 @@ function useShortcuts() {
         s.rotateSelection(e.shiftKey ? 0 : 1);
       } else if (key === 'f') {
         s.fitView();
+      } else if (key === 'w') {
+        s.setToolMode('move');
+      } else if (key === 'e') {
+        s.setToolMode('rotate');
+      } else if (key === 's') {
+        s.toggleSnapping();
       }
     };
     window.addEventListener('keydown', onKey);

@@ -108,7 +108,10 @@ export function solve(project: Project): SolvedProject {
           level: 'error',
           joint: joint.id,
           part: a.part,
-          message: `${name}: ${SIDE_NAMES[a.side]} is used by both joint "${existing.joint}" and joint "${joint.id}"`,
+          message:
+            `${name}: ${SIDE_NAMES[a.side]} has two joints, ` +
+            `${JOINT_NAMES[project.joints.find((x) => x.id === existing.joint)!.type]} ("${existing.joint}") and ` +
+            `${JOINT_NAMES[joint.type]} ("${joint.id}"). Only the first one counts; delete the one you don't want.`,
         });
         continue;
       }

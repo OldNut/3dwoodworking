@@ -287,6 +287,7 @@ function ConnectPanel({ ids, solved }: { ids: [string, string]; solved: SolvedPr
       {existing.length > 0 && (
         <>
           <h3>Already joined</h3>
+          <p className="hint">Each end can have one joint, so choosing a joint above replaces this one.</p>
           <ul className="link-list">
             {existing.map((j) => (
               <li key={j.id}>
@@ -366,6 +367,7 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
   const defaults = result?.params ?? {};
   const issues = solved.issues.filter((i) => i.joint === id);
   const through = values.through === true;
+  const notice = useStore((s) => s.notice);
 
   const fields = FIELDS[joint.type].filter((fs) => {
     if (joint.type === 'mortise-tenon') {
@@ -378,6 +380,7 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
   return (
     <>
       <h2>{JOINT_NAMES[joint.type]}</h2>
+      {notice && <p className="notice">{notice}</p>}
       <p className="joint-parts">
         {jointParts(joint).map((pid, i) => (
           <span key={pid}>

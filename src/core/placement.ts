@@ -179,23 +179,59 @@ export function overlapExtents(a: Box, b: Box): { lo: Vec3; hi: Vec3; extent: Ve
   return { lo, hi, extent: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
 }
 
+/** Index used in snap hits for the floor (y = 0). */
+export const FLOOR = -1;
+
+export interface SnapResult {
+  /** Offset to add to the moving box's position. */
+  offset: Vec3;
+  /** Indexes into `others` (or FLOOR) that the box snapped to. */
+  hits: number[];
+}
+
 /**
  * Snap a moving box to nearby faces of other boxes (and the floor, y = 0).
- * Returns the offset to add to the box's position. Each axis snaps independently, within `tolerance`.
+ * Each axis snaps independently, to the closest face within `tolerance`.
  */
-export function snapOffset(moving: Box, others: Box[], tolerance: number): Vec3 {
+export function snapBox(moving: Box, others: Box[], tolerance: number): SnapResult {
   const offset: Vec3 = [0, 0, 0];
+  const hits: number[] = [];
   for (const axis of [0, 1, 2] as const) {
-    const targets: number[] = axis === 1 ? [0] : [];
-    for (const o of others) targets.push(o.min[axis], o.max[axis]);
-    let best: number | undefined;
-    for (const t of targets) {
+    let best: { d: number; who: number } | undefined;
+    const consider = (t: number, who: number) => {
       for (const edge of [moving.min[axis], moving.max[axis]]) {
         const d = t - edge;
-        if (Math.abs(d) <= tolerance && (best === undefined || Math.abs(d) < Math.abs(best))) best = d;
+        if (Math.abs(d) <= tolerance && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, who };
       }
+    };
+    if (axis === 1) consider(0, FLOOR);
+    others.forEach((o, i) => {
+      consider(o.min[axis], i);
+      consider(o.max[axis], i);
+    });
+    if (best) {
+      offset[axis] = best.d;
+      hits.push(best.who);
     }
-    if (best !== undefined) offset[axis] = best;
   }
-  return offset;
+  return { offset, hits };
+}
+
+/** Snap a single face coordinate along `axis` to other boxes' faces (and the floor). */
+export function snapCoordinate(value: number, axis: Axis, others: Box[], tolerance: number): { value: number; hit?: number } {
+  let best: { v: number; who: number } | undefined;
+  const consider = (t: number, who: number) => {
+    if (Math.abs(t - value) <= tolerance && (!best || Math.abs(t - value) < Math.abs(best.v - value))) best = { v: t, who };
+  };
+  if (axis === 1) consider(0, FLOOR);
+  others.forEach((o, i) => {
+    consider(o.min[axis], i);
+    consider(o.max[axis], i);
+  });
+  return best ? { value: best.v, hit: best.who } : { value };
+}
+
+/** Offset-only version of snapBox. */
+export function snapOffset(moving: Box, others: Box[], tolerance: number): Vec3 {
+  return snapBox(moving, others, tolerance).offset;
 }

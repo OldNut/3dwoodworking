@@ -1,4 +1,4 @@
-import type { Joint } from '../model.js';
+import type { Joint, Side } from '../model.js';
 import { buttCorner, buttT } from './butt.js';
 import { dado, rabbet } from './dadoRabbet.js';
 import { groove } from './groove.js';
@@ -67,3 +67,26 @@ export const JOINT_NAMES: Record<Joint['type'], string> = {
   'half-lap-cross': 'Half-lap (cross)',
   groove: 'Groove',
 };
+
+/** The part sides a joint claims (each side of a part can have only one joint). */
+export function jointSides(joint: Joint): Array<{ part: string; side: Side }> {
+  switch (joint.type) {
+    case 'butt':
+    case 'mortise-tenon':
+    case 'dado':
+    case 'half-lap-t':
+      return [{ part: joint.part, side: joint.end }];
+    case 'butt-corner':
+    case 'rabbet':
+    case 'miter':
+    case 'half-lap-corner':
+      return [
+        { part: joint.a.part, side: joint.a.end },
+        { part: joint.b.part, side: joint.b.end },
+      ];
+    case 'half-lap-cross':
+      return [];
+    case 'groove':
+      return [{ part: joint.panel, side: joint.side }];
+  }
+}

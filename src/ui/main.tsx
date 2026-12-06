@@ -8,3 +8,10 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Handy for debugging in the browser console during development.
+if (import.meta.env.DEV) {
+  void import('./store.js').then(({ useStore }) => {
+    (window as unknown as { woodcad: unknown }).woodcad = useStore;
+  });
+}
