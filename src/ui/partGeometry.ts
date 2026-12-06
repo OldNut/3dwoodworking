@@ -9,7 +9,8 @@ import { loadManifold, shapeMesh, type ManifoldModule } from '../geometry/solids
 let ready: ManifoldModule | null = null;
 const whenReady = loadManifold({ locateFile: () => wasmUrl }).then((m) => (ready = m));
 
-function useManifold(): ManifoldModule | null {
+/** The manifold-3d module, or null while it is still loading. */
+export function useManifold(): ManifoldModule | null {
   const [m, setM] = useState(ready);
   useEffect(() => {
     if (!m) void whenReady.then(setM);

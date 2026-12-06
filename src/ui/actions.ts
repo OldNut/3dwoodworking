@@ -2,7 +2,7 @@
 
 import bookcase from '../../fixtures/bookcase.json';
 import sideTable from '../../fixtures/side-table.json';
-import { loadProject, parseProject, ProjectLoadError, serializeProject } from '../core/index.js';
+import { loadProject, parseProject, ProjectLoadError, serializeProject, type Project } from '../core/index.js';
 import { fileNameFor, forgetFileHandle, openProjectFile, saveProjectFile } from './files.js';
 import { emptyProject, useStore } from './store.js';
 
@@ -14,6 +14,14 @@ export function newProject() {
   if (!okToDiscard()) return;
   forgetFileHandle();
   useStore.getState().replaceProject(emptyProject(), null);
+}
+
+/** Start a new project from a template's result. Returns false if you chose to keep unsaved changes. */
+export function newFromTemplate(project: Project): boolean {
+  if (!okToDiscard()) return false;
+  forgetFileHandle();
+  useStore.getState().replaceProject(project, null);
+  return true;
 }
 
 export async function openProject() {

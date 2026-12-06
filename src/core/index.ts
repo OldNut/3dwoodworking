@@ -9,3 +9,4 @@ export * from './placement.js';
 export * from './connect.js';
 export * from './anchors.js';
 export * from './shapes.js';
+export * from './templates.js';

@@ -441,3 +441,197 @@ p {
   border-radius: 5px;
   font-size: 12px;
 }
+
+/* ---- Print preview ------------------------------------------------------- */
+
+.print-root {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #8d877c;
+  overflow: auto;
+}
+.print-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.print-bar label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.print-bar label.muted {
+  color: var(--muted);
+}
+.print-bar .spacer {
+  flex: 1;
+}
+.print-bar .hint {
+  color: var(--muted);
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.primary:hover:not(:disabled) {
+  background: #174fb3;
+  border-color: #174fb3;
+}
+.print-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 24px;
+}
+.print-page {
+  width: 11in;
+  min-height: 8.5in;
+  padding: 0.4in;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  color: #000;
+}
+.print-page svg {
+  display: block;
+}
+.cutlist-page header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 2px solid #000;
+  margin-bottom: 8px;
+}
+.cutlist-page h1 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+.cutlist-page .hint {
+  color: #555;
+}
+.cutlist-page .cut-table {
+  width: 100%;
+  margin-bottom: 14px;
+  break-inside: avoid;
+}
+.cutlist-page .cut-table td,
+.cutlist-page .cut-table th {
+  border-bottom: 1px solid #ccc;
+}
+.cutlist-page .cut-table tbody tr:hover {
+  background: none;
+}
+
+@page {
+  size: letter landscape;
+  margin: 0.4in;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+  .app,
+  .print-bar {
+    display: none !important;
+  }
+  .print-root {
+    position: static;
+    overflow: visible;
+    background: none;
+  }
+  .print-pages {
+    display: block;
+    padding: 0;
+    zoom: 1 !important;
+  }
+  .print-page {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+  .print-page:last-child {
+    break-after: auto;
+  }
+  .drawing-page {
+    height: 7.6in;
+    overflow: hidden;
+  }
+}
+
+/* ---- Dialogs --------------------------------------------------------------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 60px;
+  background: rgba(44, 38, 29, 0.35);
+}
+.modal {
+  width: 380px;
+  max-height: calc(100vh - 90px);
+  overflow: auto;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+}
+.modal h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.modal .row {
+  margin-bottom: 6px;
+}
+.modal .row {
+  grid-template-columns: 110px 1fr;
+}
+.modal .hint {
+  margin: 8px 0;
+}
+.segmented {
+  display: flex;
+  margin-bottom: 12px;
+}
+.segmented button {
+  flex: 1;
+  border-radius: 0;
+}
+.segmented button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+  margin-left: -1px;
+}
+.issue-error {
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--error);
+  background: var(--error-bg);
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}

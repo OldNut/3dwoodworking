@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { openProject, saveProject } from './actions.js';
 import { CutListPanel } from './components/CutListPanel.js';
 import { Inspector } from './components/Inspector.js';
+import { PrintView } from './components/PrintView.js';
 import { StockPicker } from './components/StockPicker.js';
 import { Toolbar } from './components/Toolbar.js';
 import { Viewport } from './components/Viewport.js';
@@ -11,10 +12,18 @@ function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target.closest('input, textarea, select')) return;
+      if (target.closest('input, textarea, select') || document.querySelector('.modal')) return;
       const s = useStore.getState();
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
+
+      if (mod && key === 'p') {
+        e.preventDefault();
+        if (s.showPrint) window.print();
+        else s.setShowPrint(true);
+        return;
+      }
+      if (s.showPrint) return; // the print preview has its own keys
 
       if (mod && key === 'z') {
         e.preventDefault();
@@ -61,6 +70,7 @@ function useShortcuts() {
 export function App() {
   useShortcuts();
   const showCutList = useStore((s) => s.showCutList);
+  const showPrint = useStore((s) => s.showPrint);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (useStore.getState().dirty) e.preventDefault();
@@ -70,12 +80,15 @@ export function App() {
   }, []);
 
   return (
-    <div className={`app${showCutList ? ' with-cutlist' : ''}`}>
-      <Toolbar />
-      <StockPicker />
-      <Viewport />
-      <Inspector />
-      {showCutList && <CutListPanel />}
-    </div>
+    <>
+      <div className={`app${showCutList ? ' with-cutlist' : ''}`}>
+        <Toolbar />
+        <StockPicker />
+        <Viewport />
+        <Inspector />
+        {showCutList && <CutListPanel />}
+      </div>
+      {showPrint && <PrintView />}
+    </>
   );
 }

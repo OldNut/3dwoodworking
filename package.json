@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "cutlist": "tsx src/cli/cutlist.ts"
+    "cutlist": "tsx src/cli/cutlist.ts",
+    "drawing": "tsx src/cli/drawing.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

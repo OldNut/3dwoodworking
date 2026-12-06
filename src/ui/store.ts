@@ -42,6 +42,8 @@ interface State {
   /** Bumped to ask the 3D view to fit the whole project. */
   viewVersion: number;
   showCutList: boolean;
+  /** The print preview is open. */
+  showPrint: boolean;
   /** Snap to other parts, the floor and a 1/16" grid while moving and resizing. */
   snapping: boolean;
   /** See-through parts, to look at joinery inside other parts. */
@@ -65,6 +67,7 @@ interface State {
   selectJoint(id: string | null): void;
   fitView(): void;
   toggleCutList(): void;
+  setShowPrint(show: boolean): void;
   toggleSnapping(): void;
   toggleXray(): void;
   setToolMode(mode: ToolMode): void;
@@ -150,6 +153,7 @@ export const useStore = create<State>()((set, get) => ({
   dirty: false,
   viewVersion: 0,
   showCutList: true,
+  showPrint: false,
   snapping: typeof localStorage === 'undefined' || localStorage.getItem(SNAP_KEY) !== 'off',
   toolMode: 'move',
   xray: false,
@@ -223,6 +227,9 @@ export const useStore = create<State>()((set, get) => ({
 
   toggleCutList() {
     set({ showCutList: !get().showCutList });
+  },
+  setShowPrint(show) {
+    set({ showPrint: show });
   },
 
   toggleSnapping() {

@@ -1,6 +1,6 @@
 // Open/save project files. Uses the File System Access API where the browser has it (Chrome, Edge),
 // otherwise falls back to a file picker for opening and a download for saving.
-// The desktop build (milestone 5) will replace this with native dialogs.
+// The desktop build (milestone 7) will replace this with native dialogs.
 
 interface FileHandle {
   name: string;

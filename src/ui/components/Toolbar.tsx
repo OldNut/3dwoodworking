@@ -1,5 +1,7 @@
 import { useStore } from '../store.js';
-import { EXAMPLES, newProject, openProject, saveProject } from '../actions.js';
+import { useState } from 'react';
+import { EXAMPLES, newFromTemplate, newProject, openProject, saveProject } from '../actions.js';
+import { TemplateDialog } from './TemplateDialog.js';
 
 export function Toolbar() {
   const name = useStore((s) => s.project.name);
@@ -12,12 +14,15 @@ export function Toolbar() {
   const fitView = useStore((s) => s.fitView);
   const showCutList = useStore((s) => s.showCutList);
   const toggleCutList = useStore((s) => s.toggleCutList);
+  const setShowPrint = useStore((s) => s.setShowPrint);
+  const [templateOpen, setTemplateOpen] = useState(false);
 
   return (
     <header className="toolbar">
       <span className="brand">WoodCAD</span>
       <div className="group">
         <button onClick={newProject}>New</button>
+        <button onClick={() => setTemplateOpen(true)}>Template…</button>
         <button onClick={openProject} title="⌘O">
           Open…
         </button>
@@ -60,6 +65,9 @@ export function Toolbar() {
         <button onClick={toggleCutList} className={showCutList ? 'on' : ''}>
           Cut list
         </button>
+        <button onClick={() => setShowPrint(true)} title="⌘P">
+          Print…
+        </button>
       </div>
       <span className="title">
         {name}
@@ -68,6 +76,12 @@ export function Toolbar() {
           {dirty ? ' •' : ''}
         </span>
       </span>
+      {templateOpen && (
+        <TemplateDialog
+          onClose={() => setTemplateOpen(false)}
+          onCreate={(p) => newFromTemplate(p) && setTemplateOpen(false)}
+        />
+      )}
     </header>
   );
 }

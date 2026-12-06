@@ -226,17 +226,57 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
    Limits for now: a host moved sideways (not along the joined part) doesn't drag the part along; the "no longer
    meet" warning covers it. Joined parts update when you release the drag, not during it. Miters are drawn at 45°
    whatever the angle setting. Grooves are cut only as long as the panel is.
-4. **Drawing + print.** 3-view + isometric SVG sheet, printable cut list. Templates (table base, box).
-5. **Desktop package.** Tauri build for macOS, native file dialogs, recent files.
+4. ✅ **Drawing + print.** 3-view + isometric SVG sheet, printable cut list. Templates (table base, box).
+   Done: **Print…** (⌘P) opens a preview with the drawing sheet and the cut list as Letter landscape pages; print at
+   100% so the scale is true. The sheet has front, top and right side views (third-angle) at the largest ruler scale
+   that fits (1:1, 1:2, 1:4, 1:6, 1:8, 1:12, …), an isometric view, overall width/depth/height, hidden edges dashed
+   (can be turned off) and a title block. Edges come from the real part shapes, so tenons, mortises, dados and grooves
+   show up; hidden lines are found by sampling each edge against the faces in front of it (`src/drawing/`).
+   `npm run drawing -- <file> > out.svg` writes the sheet from the command line.
+   **Template…** builds a table (legs, four aprons, mortise & tenon or pocket-screwed butt joints, optional glued-up
+   or sheet top) or a box (butt, rabbet or miter corners, optional bottom in a groove) from overall sizes. Table
+   tenons are kept short enough not to meet inside the legs.
+   Not yet: dimensions you pick yourself (only overall sizes are dimensioned), per-part shop drawings, and the 1/16"
+   rounding option.
+5. **Hinges.** A hinge joint between a door or lid and its case, so the cut list sizes the door from the opening,
+   and the 3D view can swing it open. See section 9.
 6. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
    mortise-and-tenon aprons", "make it 2" wider and add a lower shelf") and an AI model (Claude) builds or edits the
-   model. The result is an ordinary project you keep editing by hand. See section 9.
-7. **Hinges.** A hinge joint between a door or lid and its case, so the cut list sizes the door from the opening,
-   and the 3D view can swing it open. See section 10.
+   model. The result is an ordinary project you keep editing by hand. See section 10.
+7. **Desktop package.** Tauri build for macOS, native file dialogs, recent files.
 
 ---
 
-## 9. AI assistant (milestone 6)
+## 9. Hinges (milestone 5)
+
+A hinge is a joint between a **moving part** (door, lid, drop-front) and a **fixed part** (case side, box back,
+face frame). Unlike other joints it doesn't connect wood to wood, so it mostly changes **sizes and gaps** and adds
+**hardware and mortises**, not tenons.
+
+**What it does**
+- **Sizes the door/lid from the opening.** You set the opening (or the case's outside); the hinge type decides the
+  door size:
+  - *Inset* (butt hinges): door = opening − a reveal on each side (default 1/16").
+  - *Full / half overlay* (European cup hinges): door = opening + overlay on the hinge side (e.g. 1/2" full, 1/4" half).
+  - *Lid on a box* (butt, piano/continuous or barrel hinges): lid = box outside, or + an overhang.
+- **Cuts on the parts**, shown in the cut list notes: butt-hinge leaf mortises (leaf size × leaf thickness deep,
+  on both parts, at set distances from the ends); a 35 mm cup bore for European hinges, with its distance from the edge;
+  nothing for no-mortise or surface hinges.
+- **Hardware list:** number of hinges (default rule by door height: 2 up to 40", 3 up to 60", 4 above), hinge type
+  and size, so the cut list can carry a small shopping list.
+- **Swing in 3D:** the moving part turns about the hinge axis, with a slider to open it, and a warning if it
+  hits something on the way (e.g. a lid hitting a wall behind, or a door hitting the next door).
+
+**Joint parameters (draft):** hinge kind (butt, European cup, piano, barrel, no-mortise), mounting (inset /
+full overlay / half overlay), which edge of the door carries the hinge, count, distance from the ends,
+reveal/overlay, opening angle limit.
+
+**Builds on:** milestone 3 (joint geometry and parts that resize from their surroundings) and milestone 4 (the
+drawing, which shows the swing as a dashed arc).
+
+---
+
+## 10. AI assistant (milestone 6)
 
 **Principle: the AI edits the design, the core does the woodworking math.** The AI only ever sets what a person
 would set (parts, stock, visible sizes, joints, joint parameters). Cut lengths, tenon sizes and notes are still
@@ -265,33 +305,6 @@ Desktop or Claude Code edit an open project too.
 and whether the assistant should also explain its choices ("I used 1-1/4" tenons because…").
 
 ---
-
-## 10. Hinges (milestone 7)
-
-A hinge is a joint between a **moving part** (door, lid, drop-front) and a **fixed part** (case side, box back,
-face frame). Unlike other joints it doesn't connect wood to wood, so it mostly changes **sizes and gaps** and adds
-**hardware and mortises**, not tenons.
-
-**What it does**
-- **Sizes the door/lid from the opening.** You set the opening (or the case's outside); the hinge type decides the
-  door size:
-  - *Inset* (butt hinges): door = opening − a reveal on each side (default 1/16").
-  - *Full / half overlay* (European cup hinges): door = opening + overlay on the hinge side (e.g. 1/2" full, 1/4" half).
-  - *Lid on a box* (butt, piano/continuous or barrel hinges): lid = box outside, or + an overhang.
-- **Cuts on the parts**, shown in the cut list notes: butt-hinge leaf mortises (leaf size × leaf thickness deep,
-  on both parts, at set distances from the ends); a 35 mm cup bore for European hinges, with its distance from the edge;
-  nothing for no-mortise or surface hinges.
-- **Hardware list:** number of hinges (default rule by door height: 2 up to 40", 3 up to 60", 4 above), hinge type
-  and size, so the cut list can carry a small shopping list.
-- **Swing in 3D:** the moving part turns about the hinge axis, with a slider to open it, and a warning if it
-  hits something on the way (e.g. a lid hitting a wall behind, or a door hitting the next door).
-
-**Joint parameters (draft):** hinge kind (butt, European cup, piano, barrel, no-mortise), mounting (inset /
-full overlay / half overlay), which edge of the door carries the hinge, count, distance from the ends,
-reveal/overlay, opening angle limit.
-
-**Builds on:** milestone 3 (joint geometry and parts that resize from their surroundings) and milestone 4 (the
-drawing, which shows the swing as a dashed arc).
 
 ## 11. Decisions
 
