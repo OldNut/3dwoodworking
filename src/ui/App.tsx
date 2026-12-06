@@ -1,0 +1,73 @@
+import { useEffect } from 'react';
+import { openProject, saveProject } from './actions.js';
+import { CutListPanel } from './components/CutListPanel.js';
+import { Inspector } from './components/Inspector.js';
+import { StockPicker } from './components/StockPicker.js';
+import { Toolbar } from './components/Toolbar.js';
+import { Viewport } from './components/Viewport.js';
+import { useStore } from './store.js';
+
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea, select')) return;
+      const s = useStore.getState();
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+
+      if (mod && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) s.redo();
+        else s.undo();
+      } else if (mod && key === 'y') {
+        e.preventDefault();
+        s.redo();
+      } else if (mod && key === 's') {
+        e.preventDefault();
+        void saveProject(e.shiftKey);
+      } else if (mod && key === 'o') {
+        e.preventDefault();
+        void openProject();
+      } else if (mod && key === 'd') {
+        e.preventDefault();
+        s.duplicateSelection();
+      } else if (mod) {
+        return;
+      } else if (key === 'delete' || key === 'backspace') {
+        e.preventDefault();
+        s.deleteSelection();
+      } else if (key === 'escape') {
+        s.select([]);
+      } else if (key === 'r' && s.selection.length) {
+        s.rotateSelection(e.shiftKey ? 0 : 1);
+      } else if (key === 'f') {
+        s.fitView();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+export function App() {
+  useShortcuts();
+  const showCutList = useStore((s) => s.showCutList);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (useStore.getState().dirty) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+
+  return (
+    <div className={`app${showCutList ? ' with-cutlist' : ''}`}>
+      <Toolbar />
+      <StockPicker />
+      <Viewport />
+      <Inspector />
+      {showCutList && <CutListPanel />}
+    </div>
+  );
+}

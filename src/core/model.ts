@@ -20,6 +20,10 @@ export const END_SIDES: readonly EndSide[] = ['endA', 'endB'];
  */
 export type Into = 'face' | 'edge';
 
+export type Vec3 = [number, number, number];
+/** Rotation as quarter turns (0–3) about world X, Y, Z, applied like a Three.js 'XYZ' Euler. */
+export type QuarterTurns = [number, number, number];
+
 export interface Part {
   id: string;
   name: string;
@@ -31,6 +35,14 @@ export interface Part {
   width?: number;
   /** Species/material, e.g. "Poplar". Defaults from project settings by category. */
   species?: string;
+  /**
+   * Where the part sits: the world position of its bounding box's minimum corner (inches, Y up).
+   * A part's own axes are: length along X, thickness along Y, width along Z (a board lying flat).
+   * Default [0, 0, 0].
+   */
+  position?: Vec3;
+  /** Default [0, 0, 0] (lying flat, length along X). */
+  rotation?: QuarterTurns;
 }
 
 // ---- Joints -------------------------------------------------------------

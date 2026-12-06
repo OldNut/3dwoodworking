@@ -5,3 +5,5 @@ export * from './project.js';
 export * from './joints/index.js';
 export * from './solve.js';
 export * from './cutlist.js';
+export * from './placement.js';
+export * from './connect.js';

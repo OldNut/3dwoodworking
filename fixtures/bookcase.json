@@ -3,31 +3,159 @@
   "version": 1,
   "name": "Plywood bookcase (dados and rabbets)",
   "settings": {
-    "defaultSpecies": { "sheet": "Birch" }
+    "defaultSpecies": {
+      "sheet": "Birch"
+    }
   },
   "parts": [
-    { "id": "side-l", "name": "Side", "stock": "sheet-ply-3-4", "length": "36", "width": "10" },
-    { "id": "side-r", "name": "Side", "stock": "sheet-ply-3-4", "length": "36", "width": "10" },
-
-    { "id": "top", "name": "Top", "stock": "sheet-ply-3-4", "length": "24", "width": "10" },
-    { "id": "bottom", "name": "Bottom", "stock": "sheet-ply-3-4", "length": "22-9/16", "width": "9-1/2" },
-    { "id": "shelf-1", "name": "Shelf", "stock": "sheet-ply-3-4", "length": "22-9/16", "width": "9-1/2" },
-    { "id": "shelf-2", "name": "Shelf", "stock": "sheet-ply-3-4", "length": "22-9/16", "width": "9-1/2" },
-
-    { "id": "back", "name": "Back", "stock": "sheet-ply-1-4", "length": "35", "width": "22-9/16" }
+    {
+      "id": "side-l",
+      "name": "Side",
+      "stock": "sheet-ply-3-4",
+      "length": "36",
+      "width": "10",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "side-r",
+      "name": "Side",
+      "stock": "sheet-ply-3-4",
+      "length": "36",
+      "width": "10",
+      "position": ["23-9/32", 0, 0],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "top",
+      "name": "Top",
+      "stock": "sheet-ply-3-4",
+      "length": "24",
+      "width": "10",
+      "position": [0, "35-9/32", 0]
+    },
+    {
+      "id": "bottom",
+      "name": "Bottom",
+      "stock": "sheet-ply-3-4",
+      "length": "22-9/16",
+      "width": "9-1/2",
+      "position": ["23/32", 3, "1/2"]
+    },
+    {
+      "id": "shelf-1",
+      "name": "Shelf",
+      "stock": "sheet-ply-3-4",
+      "length": "22-9/16",
+      "width": "9-1/2",
+      "position": ["23/32", "13-1/2", "1/2"]
+    },
+    {
+      "id": "shelf-2",
+      "name": "Shelf",
+      "stock": "sheet-ply-3-4",
+      "length": "22-9/16",
+      "width": "9-1/2",
+      "position": ["23/32", 24, "1/2"]
+    },
+    {
+      "id": "back",
+      "name": "Back",
+      "stock": "sheet-ply-1-4",
+      "length": "35",
+      "width": "22-9/16",
+      "position": ["23/32", "1/4", "1/4"],
+      "rotation": [0, 1, 1]
+    }
   ],
   "joints": [
-    { "id": "rab-l", "type": "rabbet", "a": { "part": "side-l", "end": "endB" }, "b": { "part": "top", "end": "endA" }, "rabbeted": "a" },
-    { "id": "rab-r", "type": "rabbet", "a": { "part": "side-r", "end": "endB" }, "b": { "part": "top", "end": "endB" }, "rabbeted": "a" },
-
-    { "id": "dado-bot-l", "type": "dado", "part": "bottom", "end": "endA", "host": "side-l", "at": "3" },
-    { "id": "dado-bot-r", "type": "dado", "part": "bottom", "end": "endB", "host": "side-r", "at": "3" },
-    { "id": "dado-s1-l", "type": "dado", "part": "shelf-1", "end": "endA", "host": "side-l", "at": "13-1/2" },
-    { "id": "dado-s1-r", "type": "dado", "part": "shelf-1", "end": "endB", "host": "side-r", "at": "13-1/2" },
-    { "id": "dado-s2-l", "type": "dado", "part": "shelf-2", "end": "endA", "host": "side-l", "at": "24" },
-    { "id": "dado-s2-r", "type": "dado", "part": "shelf-2", "end": "endB", "host": "side-r", "at": "24" },
-
-    { "id": "groove-l", "type": "groove", "panel": "back", "side": "edgeA", "host": "side-l" },
-    { "id": "groove-r", "type": "groove", "panel": "back", "side": "edgeB", "host": "side-r" }
+    {
+      "id": "rab-l",
+      "type": "rabbet",
+      "a": {
+        "part": "side-l",
+        "end": "endB"
+      },
+      "b": {
+        "part": "top",
+        "end": "endA"
+      },
+      "rabbeted": "a"
+    },
+    {
+      "id": "rab-r",
+      "type": "rabbet",
+      "a": {
+        "part": "side-r",
+        "end": "endB"
+      },
+      "b": {
+        "part": "top",
+        "end": "endB"
+      },
+      "rabbeted": "a"
+    },
+    {
+      "id": "dado-bot-l",
+      "type": "dado",
+      "part": "bottom",
+      "end": "endA",
+      "host": "side-l",
+      "at": "3"
+    },
+    {
+      "id": "dado-bot-r",
+      "type": "dado",
+      "part": "bottom",
+      "end": "endB",
+      "host": "side-r",
+      "at": "3"
+    },
+    {
+      "id": "dado-s1-l",
+      "type": "dado",
+      "part": "shelf-1",
+      "end": "endA",
+      "host": "side-l",
+      "at": "13-1/2"
+    },
+    {
+      "id": "dado-s1-r",
+      "type": "dado",
+      "part": "shelf-1",
+      "end": "endB",
+      "host": "side-r",
+      "at": "13-1/2"
+    },
+    {
+      "id": "dado-s2-l",
+      "type": "dado",
+      "part": "shelf-2",
+      "end": "endA",
+      "host": "side-l",
+      "at": "24"
+    },
+    {
+      "id": "dado-s2-r",
+      "type": "dado",
+      "part": "shelf-2",
+      "end": "endB",
+      "host": "side-r",
+      "at": "24"
+    },
+    {
+      "id": "groove-l",
+      "type": "groove",
+      "panel": "back",
+      "side": "edgeA",
+      "host": "side-l"
+    },
+    {
+      "id": "groove-r",
+      "type": "groove",
+      "panel": "back",
+      "side": "edgeB",
+      "host": "side-r"
+    }
   ]
 }

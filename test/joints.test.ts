@@ -129,9 +129,10 @@ describe('miter and half-laps', () => {
     expect(r.features.stile).toEqual(['half-lap 2-1/2" long × 3/8" deep']);
   });
 
-  it('T half-lap runs across the host width', () => {
+  it('T half-lap: visible length already runs across the host, so no change', () => {
     const r = run([top, stile], [{ id: 'j', type: 'half-lap-t', part: 'top', end: 'endB', host: 'stile', at: 10 }]);
-    expect(r.cut.top!.length).toBe(18.5);
+    expect(r.cut.top!.length).toBe(16);
+    expect(r.features.top).toEqual(['half-lap 2-1/2" long × 3/8" deep']);
     expect(r.features.stile).toEqual(['half-lap notch 2-1/2" wide × 3/8" deep at 10" from end A']);
   });
 

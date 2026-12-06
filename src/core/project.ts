@@ -9,6 +9,8 @@ import {
   type Joint,
   type Part,
   type Project,
+  type QuarterTurns,
+  type Vec3,
 } from './model.js';
 import { STOCK_CATEGORIES, type StockItem } from './stock.js';
 import { parseLength } from './units.js';
@@ -192,8 +194,34 @@ function readPart(r: Reader, o: Obj, p: string): Part | undefined {
   const width = r.len(o, 'width', p);
   const name = r.str(o, 'name', p, false) ?? id;
   const species = r.str(o, 'species', p, false);
+  const position = readVec(r, o, 'position', p);
+  const rotation = readTurns(r, o, 'rotation', p);
   if (!id || !stock || length === undefined || !name) return undefined;
-  return defined({ id, name, stock, length, width, species });
+  return defined({ id, name, stock, length, width, species, position, rotation });
+}
+
+function readVec(r: Reader, o: Obj, key: string, p: string): Vec3 | undefined {
+  const v = o[key];
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.length !== 3) return r.fail(`${p}.${key}`, 'must be [x, y, z]');
+  const out = v.map((x, i) => {
+    if (typeof x !== 'number' && typeof x !== 'string') return r.fail(`${p}.${key}[${i}]`, 'must be a length');
+    try {
+      return parseLength(x);
+    } catch (e) {
+      return r.fail(`${p}.${key}[${i}]`, (e as Error).message);
+    }
+  });
+  return out.every((x) => x !== undefined) ? (out as Vec3) : undefined;
+}
+
+function readTurns(r: Reader, o: Obj, key: string, p: string): QuarterTurns | undefined {
+  const v = o[key];
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => Number.isInteger(x))) {
+    return r.fail(`${p}.${key}`, 'must be three whole numbers of quarter turns, e.g. [0, 1, 0]');
+  }
+  return v.map((x: number) => ((x % 4) + 4) % 4) as QuarterTurns;
 }
 
 function readJoint(r: Reader, o: Obj, p: string): Joint | undefined {
@@ -289,4 +317,15 @@ function readJoint(r: Reader, o: Obj, p: string): Joint | undefined {
   }
   if (r.problems.length > before) return undefined;
   return defined(joint) as unknown as Joint;
+}
+
+/** Project → pretty JSON text, with short lists like [x, y, z] kept on one line. */
+export function serializeProject(project: Project): string {
+  const text = JSON.stringify(project, null, 2);
+  return text.replace(/\[\s*([^[\]{}]*?)\s*\]/g, (_, inner: string) => `[${inner.split(/,\s*/).join(', ')}]`) + '\n';
+}
+
+/** Read project JSON text. Throws ProjectLoadError (or SyntaxError for broken JSON). */
+export function parseProject(text: string): Project {
+  return loadProject(JSON.parse(text));
 }

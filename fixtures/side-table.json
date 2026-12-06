@@ -3,30 +3,149 @@
   "version": 1,
   "name": "Side table (mortise & tenon)",
   "settings": {
-    "defaultSpecies": { "construction": "Pine", "s4s": "Poplar" }
+    "defaultSpecies": {
+      "construction": "Pine",
+      "s4s": "Poplar"
+    }
   },
   "parts": [
-    { "id": "leg-fl", "name": "Leg", "stock": "construction-2x2", "length": "23-1/4" },
-    { "id": "leg-fr", "name": "Leg", "stock": "construction-2x2", "length": "23-1/4" },
-    { "id": "leg-bl", "name": "Leg", "stock": "construction-2x2", "length": "23-1/4" },
-    { "id": "leg-br", "name": "Leg", "stock": "construction-2x2", "length": "23-1/4" },
-
-    { "id": "apron-f", "name": "Front apron", "stock": "s4s-1x3", "length": "13" },
-    { "id": "apron-b", "name": "Back apron", "stock": "s4s-1x3", "length": "13" },
-    { "id": "apron-l", "name": "Side apron", "stock": "s4s-1x3", "length": "11" },
-    { "id": "apron-r", "name": "Side apron", "stock": "s4s-1x3", "length": "11" },
-
-    { "id": "top-1", "name": "Top board", "stock": "s4s-1x10", "length": "18", "width": "8" },
-    { "id": "top-2", "name": "Top board", "stock": "s4s-1x10", "length": "18", "width": "8" }
+    {
+      "id": "leg-fl",
+      "name": "Leg",
+      "stock": "construction-2x2",
+      "length": "23-1/4",
+      "position": [0, 0, "12-1/2"],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "leg-fr",
+      "name": "Leg",
+      "stock": "construction-2x2",
+      "length": "23-1/4",
+      "position": ["14-1/2", 0, "12-1/2"],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "leg-bl",
+      "name": "Leg",
+      "stock": "construction-2x2",
+      "length": "23-1/4",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "leg-br",
+      "name": "Leg",
+      "stock": "construction-2x2",
+      "length": "23-1/4",
+      "position": ["14-1/2", 0, 0],
+      "rotation": [0, 0, 1]
+    },
+    {
+      "id": "apron-f",
+      "name": "Front apron",
+      "stock": "s4s-1x3",
+      "length": "13",
+      "position": ["1-1/2", "20-3/4", 13],
+      "rotation": [1, 0, 0]
+    },
+    {
+      "id": "apron-b",
+      "name": "Back apron",
+      "stock": "s4s-1x3",
+      "length": "13",
+      "position": ["1-1/2", "20-3/4", "1/4"],
+      "rotation": [1, 0, 0]
+    },
+    {
+      "id": "apron-l",
+      "name": "Side apron",
+      "stock": "s4s-1x3",
+      "length": "11",
+      "position": ["1/4", "20-3/4", "1-1/2"],
+      "rotation": [1, 0, 1]
+    },
+    {
+      "id": "apron-r",
+      "name": "Side apron",
+      "stock": "s4s-1x3",
+      "length": "11",
+      "position": [15, "20-3/4", "1-1/2"],
+      "rotation": [1, 0, 1]
+    },
+    {
+      "id": "top-1",
+      "name": "Top board",
+      "stock": "s4s-1x10",
+      "length": "18",
+      "width": "8",
+      "position": [-1, "23-1/4", -1]
+    },
+    {
+      "id": "top-2",
+      "name": "Top board",
+      "stock": "s4s-1x10",
+      "length": "18",
+      "width": "8",
+      "position": [-1, "23-1/4", 7]
+    }
   ],
   "joints": [
-    { "id": "mt-f-l", "type": "mortise-tenon", "part": "apron-f", "end": "endA", "host": "leg-fl" },
-    { "id": "mt-f-r", "type": "mortise-tenon", "part": "apron-f", "end": "endB", "host": "leg-fr" },
-    { "id": "mt-b-l", "type": "mortise-tenon", "part": "apron-b", "end": "endA", "host": "leg-bl" },
-    { "id": "mt-b-r", "type": "mortise-tenon", "part": "apron-b", "end": "endB", "host": "leg-br" },
-    { "id": "mt-l-f", "type": "mortise-tenon", "part": "apron-l", "end": "endA", "host": "leg-fl" },
-    { "id": "mt-l-b", "type": "mortise-tenon", "part": "apron-l", "end": "endB", "host": "leg-bl" },
-    { "id": "mt-r-f", "type": "mortise-tenon", "part": "apron-r", "end": "endA", "host": "leg-fr" },
-    { "id": "mt-r-b", "type": "mortise-tenon", "part": "apron-r", "end": "endB", "host": "leg-br" }
+    {
+      "id": "mt-f-l",
+      "type": "mortise-tenon",
+      "part": "apron-f",
+      "end": "endA",
+      "host": "leg-fl"
+    },
+    {
+      "id": "mt-f-r",
+      "type": "mortise-tenon",
+      "part": "apron-f",
+      "end": "endB",
+      "host": "leg-fr"
+    },
+    {
+      "id": "mt-b-l",
+      "type": "mortise-tenon",
+      "part": "apron-b",
+      "end": "endA",
+      "host": "leg-bl"
+    },
+    {
+      "id": "mt-b-r",
+      "type": "mortise-tenon",
+      "part": "apron-b",
+      "end": "endB",
+      "host": "leg-br"
+    },
+    {
+      "id": "mt-l-f",
+      "type": "mortise-tenon",
+      "part": "apron-l",
+      "end": "endB",
+      "host": "leg-fl"
+    },
+    {
+      "id": "mt-l-b",
+      "type": "mortise-tenon",
+      "part": "apron-l",
+      "end": "endA",
+      "host": "leg-bl"
+    },
+    {
+      "id": "mt-r-f",
+      "type": "mortise-tenon",
+      "part": "apron-r",
+      "end": "endB",
+      "host": "leg-fr"
+    },
+    {
+      "id": "mt-r-b",
+      "type": "mortise-tenon",
+      "part": "apron-r",
+      "end": "endA",
+      "host": "leg-br"
+    }
   ]
 }

@@ -33,14 +33,14 @@ export function halfLapCorner(j: HalfLapCornerJoint, ctx: JointContext): JointRe
 
 /**
  * Half-lap (T): the end of the joining part laps across the host's full width.
- * Visible length is measured to the host's near edge, so the part grows by the host's width.
+ * Visible length runs to the host's far edge (the lap is visible), so there's no length change.
  */
 export function halfLapT(j: HalfLapTJoint, ctx: JointContext): JointResult {
   const part = ctx.part(j.part);
   const host = ctx.part(j.host);
   const depth = j.depth ?? defaultDepth(part, host);
   return {
-    allowances: [{ part: j.part, side: j.end, amount: host.width }],
+    allowances: [{ part: j.part, side: j.end, amount: 0 }],
     features: [
       { part: j.part, kind: 'lap', side: j.end, label: `half-lap ${f(host.width)} long × ${f(depth)} deep` },
       { part: j.host, kind: 'lap', label: `half-lap notch ${f(part.width)} wide × ${f(depth)} deep${atLabel(j.at)}` },

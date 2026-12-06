@@ -1,0 +1,52 @@
+// File and example actions, shared by the toolbar and keyboard shortcuts.
+
+import bookcase from '../../fixtures/bookcase.json';
+import sideTable from '../../fixtures/side-table.json';
+import { loadProject, parseProject, ProjectLoadError, serializeProject } from '../core/index.js';
+import { fileNameFor, forgetFileHandle, openProjectFile, saveProjectFile } from './files.js';
+import { emptyProject, useStore } from './store.js';
+
+function okToDiscard(): boolean {
+  return !useStore.getState().dirty || window.confirm('Discard unsaved changes?');
+}
+
+export function newProject() {
+  if (!okToDiscard()) return;
+  forgetFileHandle();
+  useStore.getState().replaceProject(emptyProject(), null);
+}
+
+export async function openProject() {
+  if (!okToDiscard()) return;
+  try {
+    const file = await openProjectFile();
+    if (!file) return;
+    useStore.getState().replaceProject(parseProject(file.text), file.name);
+  } catch (e) {
+    const msg =
+      e instanceof ProjectLoadError ? e.message : e instanceof SyntaxError ? `That file isn't valid JSON: ${e.message}` : String(e);
+    window.alert(msg);
+  }
+}
+
+export async function saveProject(saveAs: boolean) {
+  const { project, fileName, markSaved } = useStore.getState();
+  try {
+    const name = await saveProjectFile(serializeProject(project), fileName ?? fileNameFor(project.name), saveAs);
+    if (name) markSaved(name);
+  } catch (e) {
+    window.alert(`Couldn't save: ${String(e)}`);
+  }
+}
+
+export const EXAMPLES = [
+  { id: 'side-table', label: 'Side table (mortise & tenon)', data: sideTable },
+  { id: 'bookcase', label: 'Plywood bookcase (dados)', data: bookcase },
+].map((ex) => ({
+  ...ex,
+  load() {
+    if (!okToDiscard()) return;
+    forgetFileHandle();
+    useStore.getState().replaceProject(loadProject(ex.data), null);
+  },
+}));

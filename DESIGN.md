@@ -135,7 +135,7 @@ Definitions: **T_host / W_host** = the thickness/width of the receiving part in 
 | **Dado** | +dado depth | dado slot, width = T | depth = ⅓ of T_host (¼" in ¾" stock) |
 | **Rabbet (corner)** | captured part: −(T_host − rabbet depth) | rabbet on host end, width = T | depth = ½ of T_host |
 | **Miter (corner)** | 0 (cut length measured long point to long point = outside dimension) | same | 45°; cut list notes "miter both ends" |
-| **Half-lap (corner / T / cross)** | corner: 0 (runs to the outside); T: +host width (laps across the host to its far edge); cross: 0 | each part loses ½ thickness over the width of the other | lap depth = ½ of the thinner part |
+| **Half-lap (corner / T / cross)** | corner: 0 (runs to the outside); T: 0 (visible length already runs across the host to its far edge); cross: 0 | each part loses ½ thickness over the width of the other | lap depth = ½ of the thinner part |
 | **Groove (panel)** | panel width/length + groove depth − 1/16" clearance on each captured edge | groove along the host's inside face | groove ¼" deep, as wide as the panel rounded up to 1/16" (¼" for ¼" plywood), set ¼" from the edge |
 
 **Key behavior:** if you change the visible size (e.g. make the table 2" wider), every apron's visible
@@ -213,7 +213,10 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
 1. ✅ **Core model + cut list (no 3D).** Units, stock library, parts, all version 1 joints' length math, cut list output.
    Checked with test fixtures: a simple M&T side table and a dadoed plywood bookcase.
    Done: `npm test` runs the checks; `npm run cutlist -- fixtures/side-table.json` prints a cut list.
-2. **3D viewport.** Add/move/rotate parts, snapping, select two parts → create joint, inspector panel. Save/open.
+2. ✅ **3D viewport.** Add/move/rotate parts, snapping, select two parts → create joint, inspector panel. Save/open.
+   Done: `npm run dev` opens it at http://localhost:5173. Saving writes the file directly in Chrome/Edge;
+   Safari and Firefox download it instead (native dialogs come with the desktop build). Joints don't yet follow
+   when a part is moved away; that's the "anchored ends" work in milestone 3.
 3. **Joint geometry + anchored ends.** Tenons, mortises, dados, laps, miters shown in 3D; moving a leg resizes its aprons.
    Also: warn when two tenons meet inside a leg (e.g. 1" tenons from two sides of a 1½" leg), and suggest mitering their ends.
 4. **Drawing + print.** 3-view + isometric SVG sheet, printable cut list. Templates (table base, box).
@@ -221,6 +224,8 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
 6. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
    mortise-and-tenon aprons", "make it 2" wider and add a lower shelf") and an AI model (Claude) builds or edits the
    model. The result is an ordinary project you keep editing by hand. See section 9.
+7. **Hinges.** A hinge joint between a door or lid and its case, so the cut list sizes the door from the opening,
+   and the 3D view can swing it open. See section 10.
 
 ---
 
@@ -254,7 +259,34 @@ and whether the assistant should also explain its choices ("I used 1-1/4" tenons
 
 ---
 
-## 10. Decisions
+## 10. Hinges (milestone 7)
+
+A hinge is a joint between a **moving part** (door, lid, drop-front) and a **fixed part** (case side, box back,
+face frame). Unlike other joints it doesn't connect wood to wood, so it mostly changes **sizes and gaps** and adds
+**hardware and mortises**, not tenons.
+
+**What it does**
+- **Sizes the door/lid from the opening.** You set the opening (or the case's outside); the hinge type decides the
+  door size:
+  - *Inset* (butt hinges): door = opening − a reveal on each side (default 1/16").
+  - *Full / half overlay* (European cup hinges): door = opening + overlay on the hinge side (e.g. 1/2" full, 1/4" half).
+  - *Lid on a box* (butt, piano/continuous or barrel hinges): lid = box outside, or + an overhang.
+- **Cuts on the parts**, shown in the cut list notes: butt-hinge leaf mortises (leaf size × leaf thickness deep,
+  on both parts, at set distances from the ends); a 35 mm cup bore for European hinges, with its distance from the edge;
+  nothing for no-mortise or surface hinges.
+- **Hardware list:** number of hinges (default rule by door height: 2 up to 40", 3 up to 60", 4 above), hinge type
+  and size, so the cut list can carry a small shopping list.
+- **Swing in 3D:** the moving part turns about the hinge axis, with a slider to open it, and a warning if it
+  hits something on the way (e.g. a lid hitting a wall behind, or a door hitting the next door).
+
+**Joint parameters (draft):** hinge kind (butt, European cup, piano, barrel, no-mortise), mounting (inset /
+full overlay / half overlay), which edge of the door carries the hinge, count, distance from the ends,
+reveal/overlay, opening angle limit.
+
+**Builds on:** milestone 3 (joint geometry and parts that resize from their surroundings) and milestone 4 (the
+drawing, which shows the swing as a dashed arc).
+
+## 11. Decisions
 
 1. Fractions are shown to the nearest 1/32".
 2. Default tenon rules as in section 4 (⅓ thickness rounded to a chisel size, ⅔ host depth, max 1¼").
