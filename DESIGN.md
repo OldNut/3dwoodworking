@@ -238,16 +238,64 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
    tenons are kept short enough not to meet inside the legs.
    Not yet: dimensions you pick yourself (only overall sizes are dimensioned), per-part shop drawings, and the 1/16"
    rounding option.
-5. **Hinges.** A hinge joint between a door or lid and its case, so the cut list sizes the door from the opening,
-   and the 3D view can swing it open. See section 9.
-6. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
+5. **Assemblies.** Group parts into a named assembly ("Top", "Base") that you select, move, rotate, copy, paste
+   and join as one piece, like a Tinkercad group. See section 9.
+6. **Hinges.** A hinge joint between a door or lid and its case, so the cut list sizes the door from the opening,
+   and the 3D view can swing it open. See section 10.
+7. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
    mortise-and-tenon aprons", "make it 2" wider and add a lower shelf") and an AI model (Claude) builds or edits the
-   model. The result is an ordinary project you keep editing by hand. See section 10.
-7. **Desktop package.** Tauri build for macOS, native file dialogs, recent files.
+   model. The result is an ordinary project you keep editing by hand. See section 11.
+8. **Desktop package.** Tauri build for macOS, native file dialogs, recent files.
 
 ---
 
-## 9. Hinges (milestone 5)
+## 9. Assemblies (milestone 5)
+
+An **assembly** is a named group of parts that you handle as one piece: the two boards of a table top become
+"Top", the legs and aprons become "Base". It's the same idea as a Tinkercad group, with woodworking names.
+
+**Data model.** A project gets an optional list of assemblies (older files simply have none):
+
+| Field | Notes |
+|---|---|
+| `id`, `name` | `top`, "Top" |
+| `members` | part ids and assembly ids (assemblies can nest: "Base" can hold "Left leg pair"...) |
+
+A part or assembly belongs to at most one assembly. Parts keep their own world positions; an assembly has no
+position of its own (its box is the box around its members). The cut list, joints and solver work on parts exactly as
+before, so nothing about lengths changes.
+
+**Working with assemblies**
+- **Group / ungroup:** select parts (and/or assemblies) → Group (⌘G), give it a name. Ungroup (⇧⌘G) dissolves
+  one level and leaves the parts where they are.
+- **Selecting:** clicking any part of an assembly selects the whole (outermost) assembly. **Double-click** goes
+  inside it to select and edit one part (e.g. to change the top boards' length); Esc or clicking outside comes back
+  out. The inspector lists the members; clicking one selects it.
+- **Move / rotate:** the move and rotate handles sit at the center of the assembly's box and move every member
+  together, rigidly. Snapping uses the assembly's box. Parts outside the assembly that are joined to a member
+  follow, as with a single part (anchored ends).
+- **Copy / paste / duplicate:** ⌘C / ⌘V (and ⌘D) copy the assembly with new ids, including the joints *inside* it
+  (both parts in the copy). Joints to parts outside are not copied: the copy is placed beside the original (as ⌘D
+  does today), so it wouldn't touch those parts anyway. Copy and paste also work for single parts and mixed selections.
+- **Joining:** select an assembly and another part or assembly → the connect panel looks for the members that
+  actually touch and suggests joints for each touching pair (e.g. Base + Top: each apron meets the top boards). One
+  joint type can be applied to all pairs at once; each joint is still stored between two real parts.
+- **No resizing an assembly as a whole** (Tinkercad's group scaling would change board thicknesses, which makes no
+  sense for lumber). Resize the parts inside it.
+
+**Elsewhere**
+- Templates make assemblies: the table template gives "Base" and "Top".
+- The cut list can show which assembly a part belongs to (useful when the same board size appears in two places).
+- Saved in the project file, so the AI assistant (milestone 7) can also refer to assemblies by name ("make the top
+  2" wider").
+
+**To decide when building it:** whether "joining" an assembly to a part also needs a *fastened* joint type (screws,
+figure-8 fasteners, tabletop buttons) for things like a top sitting on aprons. That kind of joint changes no lengths,
+and none of today's joint types fit it.
+
+---
+
+## 10. Hinges (milestone 6)
 
 A hinge is a joint between a **moving part** (door, lid, drop-front) and a **fixed part** (case side, box back,
 face frame). Unlike other joints it doesn't connect wood to wood, so it mostly changes **sizes and gaps** and adds
@@ -276,7 +324,7 @@ drawing, which shows the swing as a dashed arc).
 
 ---
 
-## 10. AI assistant (milestone 6)
+## 11. AI assistant (milestone 7)
 
 **Principle: the AI edits the design, the core does the woodworking math.** The AI only ever sets what a person
 would set (parts, stock, visible sizes, joints, joint parameters). Cut lengths, tenon sizes and notes are still
@@ -306,7 +354,7 @@ and whether the assistant should also explain its choices ("I used 1-1/4" tenons
 
 ---
 
-## 11. Decisions
+## 12. Decisions
 
 1. Fractions are shown to the nearest 1/32".
 2. Default tenon rules as in section 4 (⅓ thickness rounded to a chisel size, ⅔ host depth, max 1¼").
