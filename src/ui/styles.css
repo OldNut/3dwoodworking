@@ -807,3 +807,9 @@ button.primary:hover:not(:disabled) {
 .pair-list .suggestions button {
   width: auto;
 }
+
+.group-footer {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}

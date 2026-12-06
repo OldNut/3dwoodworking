@@ -63,7 +63,12 @@ function InspectorBody() {
   } else if (selection.length === 1) {
     body = <PartInspector id={selection[0]!} solved={solved} />;
   } else if (selection.length === 2) {
-    body = <ConnectPanel ids={[selection[0]!, selection[1]!]} solved={solved} />;
+    body = (
+      <>
+        <ConnectPanel ids={[selection[0]!, selection[1]!]} solved={solved} />
+        <GroupFooter />
+      </>
+    );
   } else if (selection.length > 2) {
     body = <MultiPanel count={selection.length} />;
   } else {
@@ -119,6 +124,20 @@ function ProjectPanel({ solved }: { solved: SolvedProject }) {
         </>
       )}
     </>
+  );
+}
+
+/** Two things selected: joining comes first, but they can also be grouped. */
+function GroupFooter() {
+  const groupSelection = useStore((s) => s.groupSelection);
+  return (
+    <div className="group-footer">
+      <h3>Or group them</h3>
+      <p className="hint">Make one assembly you can move, turn and copy as one. Shift-click more to add them.</p>
+      <button onClick={() => groupSelection()} title="⌘G">
+        Group
+      </button>
+    </div>
   );
 }
 
@@ -231,7 +250,10 @@ function AssemblyPanel({ id, solved }: { id: string; solved: SolvedProject }) {
           </li>
         ))}
       </ul>
-      <p className="hint">Double-click a part in the view, or click a member here, to work on it inside the assembly.</p>
+      <p className="hint">
+        Double-click a part in the view, or click a member here, to work on it inside the assembly. Shift-click other parts or
+        assemblies to group this with them.
+      </p>
       <div className="button-row spaced">
         <button onClick={ungroupSelection} title="⇧⌘G">
           Ungroup
@@ -396,6 +418,7 @@ function PartInspector({ id, solved }: { id: string; solved: SolvedProject }) {
         </>
       )}
 
+      <p className="hint">Shift-click more parts to select them too: two that touch can be joined, and any number can be grouped (⌘G).</p>
       <div className="button-row spaced">
         <button onClick={duplicateSelection}>Duplicate</button>
         <button className="danger" onClick={deleteSelection}>

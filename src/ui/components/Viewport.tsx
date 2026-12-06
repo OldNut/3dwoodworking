@@ -128,7 +128,8 @@ export function Viewport() {
       <Canvas
         camera={{ position: [40, 35, 55], fov: 40, near: 0.1, far: 5000 }}
         onPointerMissed={(e) => {
-          if (e.type === 'click' && performance.now() - lastDragEnd > 300) {
+          // A Shift- or ⌘-click that misses keeps the selection being built up.
+          if (e.type === 'click' && !e.shiftKey && !e.metaKey && performance.now() - lastDragEnd > 300) {
             useStore.setState({ focus: null });
             useStore.getState().select([]);
           }
@@ -195,6 +196,11 @@ function ViewTools() {
   const toggleSnapping = useStore((s) => s.toggleSnapping);
   const xray = useStore((s) => s.xray);
   const toggleXray = useStore((s) => s.toggleXray);
+  const selection = useStore((s) => s.selection);
+  const project = useStore((s) => s.project);
+  const groupSelection = useStore((s) => s.groupSelection);
+  const ungroupSelection = useStore((s) => s.ungroupSelection);
+  const canUngroup = selection.some((id) => isAssembly(project, id));
   return (
     <div className="view-tools">
       <button className={toolMode === 'move' ? 'on' : ''} onClick={() => setToolMode('move')} title="Move and resize (W)">
@@ -209,6 +215,17 @@ function ViewTools() {
       </button>
       <button className={xray ? 'on' : ''} onClick={toggleXray} title="See through parts to check joinery (X)">
         X-ray
+      </button>
+      <span className="sep" />
+      <button
+        onClick={() => groupSelection()}
+        disabled={selection.length < 2}
+        title={selection.length < 2 ? 'Shift-click two or more parts or assemblies, then Group (⌘G)' : 'Make the selection one assembly (⌘G)'}
+      >
+        Group
+      </button>
+      <button onClick={ungroupSelection} disabled={!canUngroup} title="Break the selected assembly back into its members (⇧⌘G)">
+        Ungroup
       </button>
     </div>
   );
