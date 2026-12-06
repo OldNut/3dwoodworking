@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   assemblyOf,
   expandItems,
+  pickItem,
   boxCenter,
   type Box,
   HINGE_KINDS,
@@ -247,6 +248,7 @@ function AssemblyPanel({ id, solved }: { id: string; solved: SolvedProject }) {
           Roll ⤴
         </button>
       </div>
+      <AssemblyHinges parts={parts} solved={solved} />
       <h3>
         Members ({assembly.members.length}
         {parts.length !== assembly.members.length ? `, ${parts.length} parts` : ''})
@@ -880,6 +882,32 @@ function HingeExtras({ joint, solved }: { joint: Extract<Joint, { type: 'hinge' 
 }
 
 /** Swing a hinged door or lid open in the 3D view (just for looking; the model stays closed). */
+/** Open/close sliders for the hinges in an assembly: its own door swinging, or the doors hung on it. */
+function AssemblyHinges({ parts, solved }: { parts: string[]; solved: SolvedProject }) {
+  const project = solved.project;
+  const inside = new Set(parts);
+  const hinges = project.joints.filter(
+    (j): j is Extract<Joint, { type: 'hinge' }> => j.type === 'hinge' && (inside.has(j.door) || inside.has(j.case)),
+  );
+  if (!hinges.length) return null;
+  // Name each by the door as you'd pick it in the view (its outermost assembly), numbered if names repeat.
+  const nameOf = (id: string) => project.parts.find((p) => p.id === id)?.name ?? project.assemblies?.find((a) => a.id === id)?.name ?? id;
+  const names = hinges.map((j) => nameOf(pickItem(project, j.door, null)));
+  const label = (i: number) => {
+    if (hinges.length === 1) return 'Open';
+    const same = names.filter((n) => n === names[i]).length;
+    return same > 1 ? `${names[i]} ${names.slice(0, i + 1).filter((n) => n === names[i]).length}` : names[i]!;
+  };
+  return (
+    <>
+      <h3>{hinges.length === 1 ? 'Hinge' : 'Doors'}</h3>
+      {hinges.map((j, i) => (
+        <SwingSlider key={j.id} joint={j} solved={solved} label={label(i)} />
+      ))}
+    </>
+  );
+}
+
 function SwingSlider({ joint, solved, label = 'Open' }: { joint: Extract<Joint, { type: 'hinge' }>; solved: SolvedProject; label?: string }) {
   const swing = useStore((s) => s.swing[joint.id] ?? 0);
   const setSwing = useStore((s) => s.setSwing);
