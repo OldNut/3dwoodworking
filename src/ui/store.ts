@@ -83,8 +83,13 @@ interface State {
   snapHits: string[];
   /** A short message shown after an action, e.g. "Replaced Rabbet with Butt (corner)". */
   notice: string | null;
+  /** What the right-hand column shows. */
+  rightTab: 'inspector' | 'assistant';
 
   commit(change: (draft: Project) => void): void;
+  /** Replace the project's contents as one undo step (e.g. the assistant's edits). */
+  applyProject(project: Project): void;
+  setRightTab(tab: 'inspector' | 'assistant'): void;
   replaceProject(project: Project, fileName: string | null): void;
   undo(): void;
   redo(): void;
@@ -211,12 +216,27 @@ export const useStore = create<State>()((set, get) => ({
   preview: null,
   snapHits: [],
   notice: null,
+  rightTab: 'inspector',
 
   commit(change) {
     const { project, past } = get();
     const draft = structuredClone(project);
     change(draft);
     set({ project: draft, past: [...past, project].slice(-HISTORY_LIMIT), future: [], dirty: true });
+  },
+
+  applyProject(project) {
+    const wasEmpty = get().project.parts.length === 0;
+    get().commit((d) => {
+      for (const key of Object.keys(d)) delete (d as unknown as Record<string, unknown>)[key];
+      Object.assign(d, structuredClone(project));
+    });
+    get().select(get().selection);
+    if (wasEmpty) set({ viewVersion: get().viewVersion + 1 });
+  },
+
+  setRightTab(tab) {
+    set({ rightTab: tab });
   },
 
   replaceProject(project, fileName) {

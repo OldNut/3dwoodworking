@@ -24,12 +24,33 @@ import {
   type SolvedProject,
 } from '../../core/index.js';
 import { formatInches } from '../../core/units.js';
+import { useAssistant } from '../assistantStore.js';
 import { useSolved, useStore } from '../store.js';
+import { AssistantPanel } from './AssistantPanel.js';
 import { LengthField, Row, TextField } from './fields.js';
 
 const f = formatInches;
 
 export function Inspector() {
+  const tab = useStore((s) => s.rightTab);
+  const setTab = useStore((s) => s.setRightTab);
+  const busy = useAssistant((s) => s.busy);
+  return (
+    <aside className={`panel inspector${tab === 'assistant' ? ' assistant-mode' : ''}`}>
+      <div className="right-tabs">
+        <button className={tab === 'inspector' ? 'on' : ''} onClick={() => setTab('inspector')}>
+          Inspector
+        </button>
+        <button className={tab === 'assistant' ? 'on' : ''} onClick={() => setTab('assistant')}>
+          Assistant{busy ? ' …' : ''}
+        </button>
+      </div>
+      {tab === 'assistant' ? <AssistantPanel /> : <InspectorBody />}
+    </aside>
+  );
+}
+
+function InspectorBody() {
   const selection = useStore((s) => s.selection);
   const selectedJoint = useStore((s) => s.selectedJoint);
   const solved = useSolved();
@@ -48,7 +69,7 @@ export function Inspector() {
   } else {
     body = <ProjectPanel solved={solved} />;
   }
-  return <aside className="panel inspector">{body}</aside>;
+  return <>{body}</>;
 }
 
 // ---- Nothing selected ------------------------------------------------------

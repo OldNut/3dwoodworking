@@ -12,3 +12,4 @@ export * from './shapes.js';
 export * from './templates.js';
 export * from './assemblies.js';
 export * from './hinges.js';
+export * from './edits.js';

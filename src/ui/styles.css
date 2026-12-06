@@ -342,6 +342,124 @@ p {
   color: var(--error);
 }
 
+/* ---- Right column tabs and the assistant ---- */
+.right-tabs {
+  display: flex;
+  gap: 4px;
+  margin: -4px 0 12px;
+}
+.right-tabs button {
+  flex: 1;
+}
+.inspector.assistant-mode {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.assistant {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.assistant-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.assistant-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+.assistant-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.assistant-empty p {
+  margin: 0 0 2px;
+}
+button.example {
+  text-align: left;
+  color: #5c5243;
+}
+.msg {
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg.user {
+  align-self: flex-end;
+  max-width: 90%;
+  background: var(--accent-soft);
+  border-radius: 10px 10px 2px 10px;
+  padding: 6px 10px;
+}
+.msg.assistant .working {
+  color: var(--muted);
+  font-style: italic;
+}
+.steps {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: normal;
+}
+.steps summary {
+  cursor: pointer;
+}
+.steps ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.steps li.refused {
+  color: var(--warn);
+}
+.change-card {
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  padding: 6px 8px;
+  white-space: normal;
+}
+.change-card ul {
+  margin: 0 0 6px;
+  padding-left: 16px;
+}
+.assistant-input {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.assistant-input textarea {
+  flex: 1;
+  font: inherit;
+  resize: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+}
+.assistant-settings label.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 10px 0 4px;
+}
+.assistant-settings input,
+.assistant-settings select {
+  font: inherit;
+  padding: 4px 6px;
+}
+
 /* ---- Cut list ---- */
 
 .cutlist {

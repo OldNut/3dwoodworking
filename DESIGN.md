@@ -255,9 +255,16 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
    are cut in 3D and noted in the cut list; a Hardware list adds up the hinges. An **Open** slider swings the door
    in 3D; a warning says when it would hit something; the drawing shows the swing as a dashed arc. A door hinged to
    a case moves with it. New example: wall cabinet.
-7. **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
+7. ✅ **AI assistant.** Describe a project or a change in plain words ("a 24" tall side table with 2x2 legs and
    mortise-and-tenon aprons", "make it 2" wider and add a lower shelf") and an AI model (Claude) builds or edits the
    model. The result is an ordinary project you keep editing by hand. See section 11.
+   Done: an **Assistant** tab beside the Inspector. Paste a Claude API key once (kept in this browser), then type a
+   request. Claude edits a copy of the project through named edit operations (`src/core/edits.ts`), sees the solver's
+   problems after each batch and fixes them, then replies in a few words; the change lands as one undo step with a
+   short "what changed" list and an **Undo this change** button. Steps it took are listed under the reply.
+   `npm run assistant -- <file|new> "request" [--out result.json]` does the same from the command line.
+   Not yet tried against the live API with a real key (the request shape is checked by tests with a stand-in
+   client); expect to tune the instructions after the first real runs.
 8. **Desktop package.** Tauri build for macOS, native file dialogs, recent files.
 
 ---
@@ -355,30 +362,39 @@ drawing, which shows the swing as a dashed arc).
 ## 11. AI assistant (milestone 7)
 
 **Principle: the AI edits the design, the core does the woodworking math.** The AI only ever sets what a person
-would set (parts, stock, visible sizes, joints, joint parameters). Cut lengths, tenon sizes and notes are still
-worked out by the core, so the AI can't make the arithmetic wrong.
+would set (parts, stock, visible sizes, where parts sit, joints, joint parameters). Cut lengths, tenon sizes and notes
+are still worked out by the core, so the AI can't make the arithmetic wrong.
 
-**How it works**
-- A chat panel in the app. You type a request; the app sends Claude the request, the current project (JSON),
-  the stock library, and a description of the joint types.
-- Claude answers with **edit operations** through tool calls, not a whole new file:
-  `add_part`, `update_part`, `remove_part`, `add_joint`, `update_joint`, `remove_joint`, `set_setting`,
-  and later `apply_template` (table base, box).
-- The app applies the operations to a copy of the project and runs `solve()`. Errors and warnings (e.g. "mortise
-  breaks through the leg") go back to Claude so it can fix them before you see the result.
-- You see a **preview**: what changed (parts added/removed, sizes changed) and the new cut list. Accept applies it as
-  **one undo step**; reject discards it. After that it's an ordinary project: edit by hand, or ask again.
-- Building from scratch is the same flow starting from an empty project.
+**How it works (as built)**
+- The right-hand column has two tabs, Inspector and Assistant. Each request sends Claude the request, a description
+  of the current project (every part's id, stock, visible size, which way it runs and its bounding box; joints;
+  assemblies; problems) and the current selection, so "make this 2" longer" works.
+- The instructions Claude gets once (coordinate system, how parts are placed, the stock library, every joint type and
+  its options, the templates) are in `src/ai/prompt.ts` and stay the same between requests, so they are cached.
+- Claude answers with tool calls, one per **edit operation** (`src/core/edits.ts`, `ProjectEditor`):
+  `add_part`, `update_part`, `move_items`, `turn_items`, `remove_items`, `join_parts`, `update_joint`,
+  `remove_joint`, `fit_door`, `group_items`, `ungroup`, `rename_assembly`, `set_project`, `start_from_template`,
+  plus `describe_project` and `cut_list` to look. Parts are placed by their bounding box's minimum corner and two
+  directions (`length_along`, `thickness_along`), which is easier to get right than quarter turns. `join_parts` takes
+  only the two parts and a joint type: which ends and faces are joined comes from where the parts sit, as when a
+  person clicks two parts. A bad edit changes nothing and returns a message saying why (e.g. which joints would fit).
+- Each edit is applied to a copy and kept only if the project still loads. After each batch the solver's problems go
+  back to Claude so it can fix them before replying.
+- The finished change is applied as **one undo step**, with a short list of what changed and an Undo button. (This
+  replaced the planned preview/accept step: the 3D view and cut list already show the result, and Undo is the same
+  as Reject.) If you edit the project by hand while Claude is working, your edit wins and Claude's isn't applied.
+- The conversation continues across requests (New conversation starts over); a failed or stopped request is left
+  out of it.
+- Model: Claude Opus 5.5 by default, Claude Sonnet 5.5 as the faster, cheaper choice, high effort, streaming, with
+  the API's server-side fallback if a request is declined. Calls go straight from the app to the Claude API.
+- The API key is kept in the browser's local storage for now; the desktop build (milestone 8) should move it to
+  the macOS Keychain.
 
-**Groundwork already in place:** the project is plain JSON with a checked schema (`loadProject`), and the
-core has no UI dependencies, so the same edit operations can serve the UI, the AI and tests.
+**Also possible (cheap):** a small MCP server exposing the same edit operations would let Claude Desktop or Claude
+Code edit an open project too. `npm run assistant` already runs the assistant from the command line.
 
-**Also possible (cheap):** because project files are plain JSON, Claude Code can already edit a project file directly
-and check it with `npm run cutlist`. A small MCP server exposing the same edit operations would let Claude
-Desktop or Claude Code edit an open project too.
-
-**To decide later:** where the API key lives (macOS Keychain via Tauri), which Claude model to use by default,
-and whether the assistant should also explain its choices ("I used 1-1/4" tenons because…").
+**Still to decide:** whether the assistant should explain its choices at more length ("I used 1-1/4" tenons
+because…"), and whether to show the project changing live while Claude works.
 
 ---
 
@@ -390,3 +406,4 @@ and whether the assistant should also explain its choices ("I used 1-1/4" tenons
 4. Project files are plain `.json`, identified by the `format` / `version` fields inside.
 5. Stock categories: `construction`, `s4s`, `sheet`, bought from big-box stores at nominal sizes.
 6. Parts held together with no cuts use the **Other** joint, with a free-text fastener.
+7. The AI assistant changes the project only through the named edit operations, and its whole change is one undo step.
