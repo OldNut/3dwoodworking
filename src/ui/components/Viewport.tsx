@@ -158,17 +158,17 @@ export function Viewport() {
         ))}
         {moving.length > 0 && (
           <SelectionGizmo
-            key={selection.join()}
+            key={`gizmo:${selection.join()}`}
             items={items}
             moving={moving}
             mode={toolMode}
             grouped={!single}
           />
         )}
-        {single && toolMode === 'move' && !single.swing && <ResizeHandles key={single.geo.id} items={items} item={single} />}
+        {single && toolMode === 'move' && !single.swing && <ResizeHandles key={`resize:${single.geo.id}`} items={items} item={single} />}
         <OrbitControls makeDefault />
         <CameraFit items={items} />
-        
+        <DevScene />
         <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
           <GizmoViewport labelColor="white" axisHeadScale={0.9} />
         </GizmoHelper>
@@ -593,5 +593,14 @@ function CameraFit({ items }: { items: Item[] }) {
     controls.update();
   }, [viewVersion, controls, camera]);
 
+  return null;
+}
+
+/** In development, `window.woodcadScene` is the 3D scene, for poking at in the console. */
+function DevScene() {
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { woodcadScene: THREE.Scene }).woodcadScene = scene;
+  }, [scene]);
   return null;
 }

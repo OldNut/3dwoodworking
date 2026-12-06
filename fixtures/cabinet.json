@@ -119,11 +119,6 @@
       "id": "case",
       "name": "Case",
       "members": ["side-l", "side-r", "top", "bottom", "shelf"]
-    },
-    {
-      "id": "cabinet",
-      "name": "Cabinet",
-      "members": ["case", "door"]
     }
   ]
 }

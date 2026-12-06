@@ -475,13 +475,17 @@ export const useStore = create<State>()((set, get) => ({
     const turn = quarterTurn(axis, direction);
     get().commit((d) => {
       const all: string[] = [];
-      for (const id of selection) {
-        const parts = withHingedDoors(project, expandItems(project, [id]));
-        const box = itemsBox(project, [id]);
+      // Each item with its hinged doors. A selected door already carried by its selected case doesn't turn twice.
+      const groups = selection.map((id) => ({ id, parts: withHingedDoors(project, expandItems(project, [id])) }));
+      const carried = (g: (typeof groups)[number]) =>
+        groups.some((o) => o !== g && o.parts.length > g.parts.length && g.parts.every((p) => o.parts.includes(p)));
+      for (const g of groups) {
+        if (carried(g)) continue;
+        const box = itemsBox(project, g.parts);
         if (!box) continue;
-        // A single part turns about its own center; an assembly about a grid point so its parts stay together.
-        turnParts(d, parts, turn, isAssembly(project, id) ? turnCenter(box) : boxCenter(box));
-        all.push(...parts);
+        // A single part turns about its own center; anything bigger about a grid point so its parts stay together.
+        turnParts(d, g.parts, turn, g.parts.length > 1 ? turnCenter(box) : boxCenter(box));
+        all.push(...g.parts);
       }
       afterPartEdit(project, d, all);
     });

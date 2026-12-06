@@ -134,11 +134,25 @@ describe('loading assemblies', () => {
 describe('nested assemblies and hinged doors', () => {
   const cabinet = () =>
     loadProject(JSON.parse(readFileSync(new URL('../fixtures/cabinet.json', import.meta.url), 'utf8')));
-  beforeEach(() => s().replaceProject(cabinet(), null));
+  let outer = '';
+  beforeEach(() => {
+    s().replaceProject(cabinet(), null);
+    s().select(['case', 'door']);
+    s().groupSelection();
+    outer = s().selection[0]!;
+  });
+
+  it('starts as the case and a loose door', () => {
+    s().replaceProject(cabinet(), null);
+    s().clickPart('side-l', false);
+    expect(s().selection).toEqual(['case']);
+    s().clickPart('door', false);
+    expect(s().selection).toEqual(['door']);
+  });
 
   it('clicks go one level in at a time', () => {
     s().clickPart('side-l', false);
-    expect(s().selection).toEqual(['cabinet']);
+    expect(s().selection).toEqual([outer]);
     s().enterAt('side-l');
     expect(s().selection).toEqual(['case']);
     s().enterAt('side-l');
@@ -165,7 +179,7 @@ describe('turning a hinged cabinet', () => {
   };
 
   it('turning the whole cabinet keeps the hinges where they were', () => {
-    s().select(['cabinet']);
+    s().select(['case', 'door']);
     s().rotateSelection(1);
     s().rotateSelection(1);
     expect(hingeSide()).toBe('endA');

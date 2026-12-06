@@ -356,6 +356,10 @@ function PartInspector({ id, solved }: { id: string; solved: SolvedProject }) {
       )}
       <Issues issues={issues} />
 
+      {joints.map((j) =>
+        j.type === 'hinge' && j.door === id ? <SwingSlider key={j.id} joint={j} solved={solved} /> : null,
+      )}
+
       {joints.length > 0 && (
         <>
           <h3>Joints</h3>
@@ -739,12 +743,9 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
 }
 
 function HingeExtras({ joint, solved }: { joint: Extract<Joint, { type: 'hinge' }>; solved: SolvedProject }) {
-  const swing = useStore((s) => s.swing[joint.id] ?? 0);
-  const setSwing = useStore((s) => s.setSwing);
   const fitDoorToOpening = useStore((s) => s.fitDoorToOpening);
   const [message, setMessage] = useState<string | null>(null);
   const door = solved.parts.find((p) => p.part.id === joint.door);
-  const max = Number(solved.joints.get(joint.id)?.params.maxAngle ?? 105);
   const hardware = door ? hingeHardware(joint, hingedEdgeLength(joint.side, door)) : undefined;
   const how =
     joint.mounting === 'inset'
@@ -761,12 +762,7 @@ function HingeExtras({ joint, solved }: { joint: Extract<Joint, { type: 'hinge' 
           </span>
         </Row>
       )}
-      <Row label="Open">
-        <span className="swing-row">
-          <input type="range" min={0} max={max} value={Math.min(swing, max)} onChange={(e) => setSwing(joint.id, Number(e.target.value))} />
-          <span className="readout">{Math.min(swing, max)}°</span>
-        </span>
-      </Row>
+      <SwingSlider joint={joint} solved={solved} />
       <div className="button-row">
         <button onClick={() => setMessage(fitDoorToOpening(joint.id) ?? 'Done.')} title={`Size the door to the ${how}`}>
           Fit to opening
@@ -774,6 +770,21 @@ function HingeExtras({ joint, solved }: { joint: Extract<Joint, { type: 'hinge' 
       </div>
       {message && <p className="hint">{message}</p>}
     </>
+  );
+}
+
+/** Swing a hinged door or lid open in the 3D view (just for looking; the model stays closed). */
+function SwingSlider({ joint, solved, label = 'Open' }: { joint: Extract<Joint, { type: 'hinge' }>; solved: SolvedProject; label?: string }) {
+  const swing = useStore((s) => s.swing[joint.id] ?? 0);
+  const setSwing = useStore((s) => s.setSwing);
+  const max = Number(solved.joints.get(joint.id)?.params.maxAngle ?? 105);
+  return (
+    <Row label={label}>
+      <span className="swing-row">
+        <input type="range" min={0} max={max} value={Math.min(swing, max)} onChange={(e) => setSwing(joint.id, Number(e.target.value))} />
+        <span className="readout">{Math.min(swing, max)}°</span>
+      </span>
+    </Row>
   );
 }
 
