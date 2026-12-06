@@ -1,7 +1,8 @@
 // Cut list: identical parts merged, grouped by stock and species, with shop notes and totals.
 
 import { ancestors } from './assemblies.js';
-import { hingedEdgeLength } from './hinges.js';
+import { hingeSetup } from './hinges.js';
+import { visiblePlacements } from './shapes.js';
 import { hingeHardware, type Feature } from './joints/index.js';
 import type { SolvedPart, SolvedProject } from './solve.js';
 import { STOCK_CATEGORIES, type StockItem } from './stock.js';
@@ -129,11 +130,12 @@ export function buildCutList(solved: SolvedProject): CutList {
 
 function hardwareList(solved: SolvedProject): HardwareItem[] {
   const totals = new Map<string, number>();
+  const visible = visiblePlacements(solved.project, solved.library);
   for (const j of solved.project.joints) {
     if (j.type !== 'hinge' || !solved.joints.has(j.id)) continue;
-    const door = solved.parts.find((p) => p.part.id === j.door);
-    if (!door) continue;
-    const h = hingeHardware(j, hingedEdgeLength(j.side, door));
+    const setup = hingeSetup(solved.project, j, visible);
+    if (!setup) continue;
+    const h = hingeHardware(setup.joint, setup.edge);
     totals.set(h.item, (totals.get(h.item) ?? 0) + h.qty);
   }
   return [...totals].map(([item, qty]) => ({ qty, item }));

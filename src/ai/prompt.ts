@@ -47,7 +47,7 @@ Board lengths sold limit a part's length; sheet sizes limit panels. If a part is
 - rabbet: corner joint; the rabbeted part runs to the corner · depth; pass "outside" for the rabbeted part
 - miter: 45° corner · angle
 - other: two parts fastened with no cuts and no size change (tabletop fasteners, screws through a cleat) · fastener
-- hinge: a = the door or lid, b = the case part it hangs on. The hinged side and mounting (inset, overlay or lid) are worked out from where the door sits · kind (butt, european, piano, barrel, no-mortise), mounting, count, size, fromEnds, reveal (inset gap, default 1/16"), overlay (overlay doors, or a lid's overhang), maxAngle, side. After adding a hinge, use fit_door to size the door from its opening.
+- hinge: a = the door or lid, b = the case part it hangs on. The hinged side and mounting (inset, overlay, lid, or leaf: a drop leaf sitting level beside a top, alongside one of its parts, that swings down) are worked out from where the door sits. Everything grouped with the door swings with it, so hinge one part of a door or leaf assembly · kind (butt, european, piano, barrel, no-mortise), mounting, count, size, fromEnds, reveal (inset gap, default 1/16"), overlay (overlay doors, or a lid's overhang), maxAngle, side. After adding a hinge, use fit_door to size the door from its opening.
 
 # Templates
 start_from_template replaces the whole project with a ready-made design you can then change:

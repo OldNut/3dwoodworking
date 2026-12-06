@@ -2,7 +2,7 @@
 // that it can swing open without hitting anything.
 
 import type { Assembly, HingeJoint, HingeKind, Project, Side, Vec3 } from './model.js';
-import { boxCenter, sidePlanes, type Axis, type Box, type Placement } from './placement.js';
+import { boxCenter, sidePlanes, type Axis, type Box, type Mat3, type Placement } from './placement.js';
 import { roundTo } from './units.js';
 
 export const HINGE_NAMES: Record<HingeKind, string> = {
@@ -49,7 +49,7 @@ export function hingeParams(j: HingeJoint, edge: number): HingeParams {
     fromEnds,
     reveal: j.reveal ?? 1 / 16,
     overlay: j.overlay ?? (j.mounting === 'overlay' ? 0.5 : 0),
-    maxAngle: j.maxAngle ?? (j.mounting === 'lid' ? 95 : 105),
+    maxAngle: j.maxAngle ?? (j.mounting === 'lid' ? 95 : j.mounting === 'leaf' ? 90 : 105),
   };
 }
 
@@ -107,7 +107,8 @@ export function hingeFrame(j: HingeJoint, p: HingeParams, door: Placement, kase:
   const along = ([0, 1, 2] as const).find((a) => a !== lateral && a !== thick)!;
   const dc = boxCenter(door.box);
   const cc = boxCenter(kase.box);
-  const out: 1 | -1 = dc[thick] - cc[thick] < -1e-9 ? -1 : 1;
+  // Out of the door's front, away from the case. A drop leaf's "front" is its underside: it swings down.
+  const out: 1 | -1 = j.mounting === 'leaf' || dc[thick] - cc[thick] < -1e-9 ? -1 : 1;
   const front = out > 0 ? door.box.max[thick] : door.box.min[thick];
   const back = out > 0 ? door.box.min[thick] : door.box.max[thick];
   const eL = unit(lateral, -plane.sign);
@@ -117,6 +118,10 @@ export function hingeFrame(j: HingeJoint, p: HingeParams, door: Placement, kase:
     // The pin sits at the joint line, at the back.
     pivot[lateral] = plane.at;
     pivot[thick] = back;
+  } else if (j.mounting === 'leaf') {
+    // Hinges under the top, pin at the joint line on the underside: the leaf hangs just outside the top's edge.
+    pivot[lateral] = plane.at;
+    pivot[thick] = front;
   } else {
     pivot[lateral] = j.mounting === 'inset' ? plane.at + plane.sign * p.reveal : plane.at;
     pivot[thick] = front + out * (p.kind === 'european' ? 0 : PIN_PROUD);
@@ -142,6 +147,94 @@ export function freeEdgePoint(f: HingeFrame, door: Placement): Vec3 {
   q[f.lateral] = f.sideSign > 0 ? door.box.min[f.lateral] : door.box.max[f.lateral];
   q[f.thick] = f.front;
   return q;
+}
+
+// ---- One hinge, ready to use ---------------------------------------------------------
+
+export interface HingeSetup {
+  /** The door's placement; for a drop leaf, the box of everything that swings, lying flat. */
+  door: Placement;
+  kase: Placement;
+  /** The joint, with a drop leaf's hinged side filled in. */
+  joint: HingeJoint;
+  /** Length of the hinged side. */
+  edge: number;
+  p: HingeParams;
+  f: HingeFrame;
+}
+
+/** Everything needed to draw, cut, check or price a hinge. Undefined if a part is missing. */
+export function hingeSetup(project: Project, j: HingeJoint, visible: Map<string, Placement>): HingeSetup | undefined {
+  const kase = visible.get(j.case);
+  let door = visible.get(j.door);
+  if (!door || !kase) return undefined;
+  let joint = j;
+  if (j.mounting === 'leaf') {
+    const leaf = leafPlacement(project, j, visible);
+    if (!leaf) return undefined;
+    door = leaf.door;
+    joint = { ...j, side: leaf.side };
+  }
+  const edge = hingedEdgeLength(joint.side, door.dims);
+  const p = hingeParams(joint, edge);
+  return { door, kase, joint, edge, p, f: hingeFrame(joint, p, door, kase) };
+}
+
+function unionBox(boxes: Box[]): Box {
+  return {
+    min: [0, 1, 2].map((a) => Math.min(...boxes.map((b) => b.min[a]!))) as Vec3,
+    max: [0, 1, 2].map((a) => Math.max(...boxes.map((b) => b.max[a]!))) as Vec3,
+  };
+}
+
+/** How far apart two boxes are along an axis (negative when they overlap). */
+function gapAlong(a: Box, b: Box, axis: Axis): number {
+  return Math.max(b.min[axis] - a.max[axis], a.min[axis] - b.max[axis]);
+}
+
+/**
+ * A drop leaf as one flat panel: the box around everything that swings with it, its length along the hinge line
+ * (the horizontal axis where it runs alongside the case part) and its width away from it.
+ */
+export function leafPlacement(project: Project, j: HingeJoint, visible: Map<string, Placement>): { door: Placement; side: Side } | undefined {
+  const kase = visible.get(j.case);
+  const boxes = swingingParts(project, j)
+    .map((id) => visible.get(id)?.box)
+    .filter((b): b is Box => !!b);
+  if (!kase || !boxes.length) return undefined;
+  const box = unionBox(boxes);
+  const k = kase.box;
+  const lateral: Axis = gapAlong(box, k, 0) >= gapAlong(box, k, 2) ? 0 : 2;
+  const along: Axis = lateral === 0 ? 2 : 0;
+  const size = (a: Axis) => box.max[a] - box.min[a];
+  const rotation: Mat3 = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  rotation[along][0] = 1;
+  rotation[1][1] = 1;
+  rotation[lateral][2] = 1;
+  const door: Placement = {
+    dims: { length: size(along), thickness: size(1), width: size(lateral) },
+    rotation,
+    origin: [...box.min] as Vec3,
+    box,
+    lengthDir: { axis: along, sign: 1 },
+    thicknessDir: { axis: 1, sign: 1 },
+    widthDir: { axis: lateral, sign: 1 },
+  };
+  return { door, side: boxCenter(k)[lateral] < boxCenter(box)[lateral] ? 'edgeA' : 'edgeB' };
+}
+
+/** Could `leaf` be a drop leaf on `top`: level with it, and alongside it with their edges touching? */
+export function canDropLeaf(leaf: Box, top: Box): boolean {
+  const tol = 1 / 32;
+  if (Math.abs(leaf.max[1] - top.max[1]) > tol) return false;
+  return ([0, 2] as const).some((a) => {
+    const b = a === 0 ? 2 : 0;
+    return Math.abs(gapAlong(leaf, top, a)) <= tol && gapAlong(leaf, top, b) < -1;
+  });
 }
 
 // ---- Which parts swing ---------------------------------------------------------------
@@ -269,6 +362,7 @@ export function fitDoor(
   others: Array<{ id: string; box: Box }>,
   kase: Placement,
 ): DoorFit | undefined {
+  if (j.mounting === 'leaf') return undefined; // a leaf has no opening; it's sized by hand
   const f = hingeFrame(j, p, door, kase);
   const t = f.thick;
   const [u, v] = [f.lateral, f.along];

@@ -6,9 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
   boxCenter,
   expandItems,
-  hingedEdgeLength,
-  hingeFrame,
-  hingeParams,
+  hingeSetup,
   isAssembly,
   pickItem,
   swingingParts,
@@ -66,13 +64,13 @@ function worldPerPixel(camera: THREE.Camera, viewportHeight: number, at: THREE.V
 /** Doors shown open: for each swinging part, its turned center and rotation. */
 function swingTransforms(solved: ReturnType<typeof useSolved>, swing: Record<string, number>, visible: Map<string, PartGeometry>) {
   const out = new Map<string, { center: Vec3; axis: Vec3; angle: number }>();
+  const placements = new Map([...visible].map(([id, g]) => [id, g.placement]));
   for (const j of solved.project.joints) {
     const angle = swing[j.id] ?? 0;
     if (j.type !== 'hinge' || angle <= 0) continue;
-    const door = visible.get(j.door)?.placement;
-    const kase = visible.get(j.case)?.placement;
-    if (!door || !kase) continue;
-    const f = hingeFrame(j, hingeParams(j, hingedEdgeLength(j.side, door.dims)), door, kase);
+    const h = hingeSetup(solved.project, j, placements);
+    if (!h) continue;
+    const { f } = h;
     for (const id of swingingParts(solved.project, j)) {
       const g = visible.get(id);
       if (g) out.set(id, { center: swingPoint(f, boxCenter(g.placement.box), angle), axis: f.eA, angle: (angle * Math.PI) / 180 });

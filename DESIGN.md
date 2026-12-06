@@ -114,7 +114,7 @@ Joints come in three shapes, depending on how the parts meet:
 | **Cross** (X, mid to mid) | crossing stretchers | cross half-lap |
 | **Edge into groove** | box bottom, frame-and-panel | groove (panel fits into a slot) |
 | **Any two that meet** | top on aprons, glue blocks | other (fastened with no cuts; free-text fastener, no size change) |
-| **Door or lid on a case** | cabinet door, box lid | hinge (see section 10) |
+| **Door or lid on a case** | cabinet door, box lid, drop leaf | hinge (see section 10) |
 
 ### 3.4 Project
 `{ format: "woodcad-project", version: 1, name, units, stockLibrary overrides, parts[], joints[], settings }`,
@@ -341,9 +341,9 @@ face frame). Unlike other joints it doesn't connect wood to wood, so it mostly c
   hits something on the way (e.g. a lid hitting a wall behind, or a door hitting the next door).
 
 **Joint parameters:** hinge kind (butt, European cup, piano, barrel, no-mortise; default butt, or European for
-overlay doors), mounting (inset / overlay / lid), which side of the door carries the hinges, count, hinge length,
+overlay doors), mounting (inset / overlay / lid / drop leaf), which side of the door carries the hinges, count, hinge length,
 distance from the ends (3" on sides 18" and longer), reveal (inset, 1/16") or overlay (1/2"; for lids the overhang, 0),
-opening angle limit (105°, lids 95°).
+opening angle limit (105°, lids 95°, leaves 90°).
 
 **As built:**
 - The door is sized by a **Fit to opening** button rather than continuously, so a door you size by hand stays as
@@ -353,6 +353,11 @@ opening angle limit (105°, lids 95°).
 - Pivot: butt-type hinges pivot 1/8" in front of the door face at the case's edge; European hinges at the door's
   front corner; lids at the joint line at the back. That's close enough to check clearances, not a model of the
   hinge's real linkage.
+- **Drop leaf:** a leaf level with a top and alongside one of its parts swings down from the top's edge. It's
+  treated as one flat panel, the box of everything that swings with it, so a leaf built from on-edge strips works;
+  the hinged side comes from where it sits. Pivot at the joint line on the underside (hinges mortised under the leaf
+  and the top), so it hangs just outside the top's edge. No rule joint is modelled, and there's no Fit to opening.
+- Hinges between two assemblies: the smaller one swings, hinged at its part nearest the other.
 - Not yet: mortises for overlay butt hinges, barrel hinge bores, and a mounting plate position on the case for
   European hinges. Half overlay is an overlay of 1/4".
 

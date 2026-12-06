@@ -163,9 +163,9 @@ export interface OtherJoint extends JointBase {
 }
 
 export type HingeKind = 'butt' | 'european' | 'piano' | 'barrel' | 'no-mortise';
-export type HingeMounting = 'inset' | 'overlay' | 'lid';
+export type HingeMounting = 'inset' | 'overlay' | 'lid' | 'leaf';
 export const HINGE_KINDS: readonly HingeKind[] = ['butt', 'european', 'piano', 'barrel', 'no-mortise'];
-export const HINGE_MOUNTINGS: readonly HingeMounting[] = ['inset', 'overlay', 'lid'];
+export const HINGE_MOUNTINGS: readonly HingeMounting[] = ['inset', 'overlay', 'lid', 'leaf'];
 
 /**
  * Hinge: `door` (a door, lid or drop-front) swings on `case`. The hinges sit on the door's `side`.
@@ -178,7 +178,10 @@ export interface HingeJoint extends JointBase {
   case: string;
   /** Default: butt for inset doors and lids, european for overlay doors. */
   kind?: HingeKind;
-  /** inset: the door sits inside the opening; overlay: it covers the case front; lid: it sits on top. */
+  /**
+   * inset: the door sits inside the opening; overlay: it covers the case front; lid: it sits on top; leaf: a drop
+   * leaf level with a top, beside it, that swings down. For a leaf the hinged side is worked out from where it sits.
+   */
   mounting: HingeMounting;
   /** Number of hinges. Default by the length of the hinged side (piano: 1). */
   count?: number;
@@ -190,7 +193,7 @@ export interface HingeJoint extends JointBase {
   reveal?: number;
   /** Overlay: how far the door covers the case on each side. Default 1/2" (full overlay). Lid: overhang, default 0. */
   overlay?: number;
-  /** How far it opens, degrees. Default 105 (lids 95). */
+  /** How far it opens, degrees. Default 105 (lids 95, leaves 90). */
   maxAngle?: number;
 }
 

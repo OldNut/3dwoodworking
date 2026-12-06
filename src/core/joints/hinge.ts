@@ -6,7 +6,7 @@ import { EPS, f, type Feature, type JointContext, type JointResult } from './typ
 export function hinge(j: HingeJoint, ctx: JointContext): JointResult {
   const door = ctx.part(j.door);
   ctx.part(j.case);
-  const edge = hingedEdgeLength(j.side, door);
+  const edge = ctx.hingeEdge?.(j) ?? hingedEdgeLength(j.side, door);
   const p = hingeParams(j, edge);
   const features: Feature[] = [];
   const warnings: string[] = [];
@@ -30,6 +30,7 @@ export function hinge(j: HingeJoint, ctx: JointContext): JointResult {
   if (p.count > 1 && 2 * p.fromEnds + p.count * p.size > edge + EPS) {
     warnings.push(`${p.count} hinges ${f(p.size)} long don't fit on the ${f(edge)} side`);
   }
+  if (j.mounting === 'leaf' && (p.kind === 'european' || p.kind === 'barrel')) warnings.push(`${HINGE_NAMES[p.kind]} hinges don't suit a drop leaf; use butt or piano hinges underneath`);
   if (j.mounting === 'overlay' && p.kind === 'butt') warnings.push('butt hinges are for inset doors and lids; overlay doors usually use European cup hinges');
 
   return {

@@ -17,10 +17,10 @@ import {
 } from './assemblies.js';
 import { partGeometry, suggestJoints, type JointDraft } from './connect.js';
 import { buildCutList, formatCutListText } from './cutlist.js';
-import { fitDoor, hingeDraft, hingedEdgeLength, hingeParams, withHingedDoors } from './hinges.js';
+import { canDropLeaf, fitDoor, hingeDraft, hingedEdgeLength, hingeParams, swingingParts, withHingedDoors } from './hinges.js';
 import { JOINT_NAMES, jointParts, jointSides } from './joints/index.js';
-import { HINGE_KINDS, JOINT_TYPES, type Joint, type JointType, type Part, type Project, type Vec3 } from './model.js';
-import { findTurns, mul, rotationMatrix, type Axis, type Mat3, type Placement } from './placement.js';
+import { HINGE_KINDS, JOINT_TYPES, type HingeJoint, type Joint, type JointType, type Part, type Project, type Vec3 } from './model.js';
+import { findTurns, mul, rotationMatrix, type Axis, type Box, type Mat3, type Placement } from './placement.js';
 import { loadProject, ProjectLoadError } from './project.js';
 import { visiblePlacements } from './shapes.js';
 import { solve, type SolvedProject } from './solve.js';
@@ -440,6 +440,16 @@ function joinParts(d: Project, o: Input): string {
   let draft: JointDraft;
   if (type === 'hinge') {
     draft = hingeDraft({ id: a.id, placement: pa }, { id: b.id, placement: pb });
+    // Level beside it, alongside: a drop leaf (everything that swings with `a` counts).
+    const visible = visiblePlacements(d, library(d));
+    const swings = swingingParts(d, { ...draft, id: '' } as HingeJoint)
+      .map((id) => visible.get(id)?.box)
+      .filter((x): x is Box => !!x);
+    const leafBox: Box = {
+      min: [0, 1, 2].map((i) => Math.min(...swings.map((x) => x.min[i]!))) as Vec3,
+      max: [0, 1, 2].map((i) => Math.max(...swings.map((x) => x.max[i]!))) as Vec3,
+    };
+    if (swings.length && canDropLeaf(leafBox, pb.box)) draft = { ...draft, mounting: 'leaf' };
     if (options.kind !== undefined && !HINGE_KINDS.includes(options.kind as never)) throw new EditError(`Hinge kinds: ${HINGE_KINDS.join(', ')}.`);
   } else {
     const c = suggestJoints({ id: a.id, name: a.name, placement: pa }, { id: b.id, name: b.name, placement: pb });
@@ -492,6 +502,7 @@ function removeJoint(d: Project, o: Input): string {
 function fitDoorEdit(d: Project, before: Project, o: Input): string {
   const j = jointOf(d, str(o, 'joint'));
   if (j.type !== 'hinge') throw new EditError(`${j.id} isn't a hinge.`);
+  if (j.mounting === 'leaf') throw new EditError('A drop leaf has no opening to fit; size it with update_part.');
   const visible = visiblePlacements(d, library(d));
   const door = visible.get(j.door);
   const kase = visible.get(j.case);

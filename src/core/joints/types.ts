@@ -1,4 +1,4 @@
-import type { Into, Part, Side } from '../model.js';
+import type { Into, Part, Side, HingeJoint } from '../model.js';
 import type { StockItem } from '../stock.js';
 import { formatInches } from '../units.js';
 
@@ -42,6 +42,8 @@ export interface JointResult {
 
 export interface JointContext {
   part(id: string): ResolvedPart;
+  /** Length of a hinge's hinged side, where it depends on where things sit (a drop leaf). */
+  hingeEdge?(j: HingeJoint): number | undefined;
 }
 
 /** The depth a joining part can go into `host`: its thickness through the face, its width through the edge. */

@@ -560,6 +560,7 @@ export const useStore = create<State>()((set, get) => ({
     const { project } = get();
     const j = project.joints.find((x) => x.id === jointId);
     if (!j || j.type !== 'hinge') return 'Not a hinge.';
+    if (j.mounting === 'leaf') return 'A drop leaf has no opening to fit; set its size by hand.';
     const visible = visiblePlacements(project, library(project));
     const door = visible.get(j.door);
     const kase = visible.get(j.case);

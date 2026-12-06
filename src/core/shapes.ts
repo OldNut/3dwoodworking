@@ -4,7 +4,7 @@
 
 import { atOnHost, partGeometry } from './connect.js';
 import { jointParts, type Feature, type JointResult } from './joints/index.js';
-import { CUP_DEPTH, CUP_DIAMETER, CUP_EDGE, hingeCenters, hingedEdgeLength, hingeFrame, hingeParams, LEAF_DEPTH, swingHit, swingingParts } from './hinges.js';
+import { CUP_DEPTH, CUP_DIAMETER, CUP_EDGE, hingeCenters, hingeSetup, LEAF_DEPTH, swingHit, swingingParts } from './hinges.js';
 import type { HingeJoint, Joint, Part, Project, Side, Vec3 } from './model.js';
 import { overlapExtents, sidePlanes, type Axis, type Box, type Placement } from './placement.js';
 import type { StockLibrary } from './stock.js';
@@ -230,7 +230,7 @@ export function buildShapes(input: ShapeInput): ShapeResult {
         break;
       }
       case 'hinge':
-        hingeCuts(j, visible, sub);
+        hingeCuts(j, input.project, visible, sub);
         break;
       case 'butt':
       case 'butt-corner':
@@ -245,13 +245,11 @@ function span(a: number, b: number): [number, number] {
   return a < b ? [a, b] : [b, a];
 }
 
-/** Leaf mortises for butt hinges (inset doors and lids) and cup bores for European hinges. */
-function hingeCuts(j: HingeJoint, visible: Map<string, Placement>, sub: (id: string, s: Solid) => void): void {
-  const door = visible.get(j.door);
-  const kase = visible.get(j.case);
-  if (!door || !kase) return;
-  const p = hingeParams(j, hingedEdgeLength(j.side, door.dims));
-  const f = hingeFrame(j, p, door, kase);
+/** Leaf mortises for butt hinges (inset doors, lids, drop leaves) and cup bores for European hinges. */
+function hingeCuts(joint: HingeJoint, project: Project, visible: Map<string, Placement>, sub: (id: string, s: Solid) => void): void {
+  const h = hingeSetup(project, joint, visible);
+  if (!h) return;
+  const { door, kase, p, f, joint: j } = h;
   const { lateral, along, thick } = f;
   const centers = hingeCenters(p, door.box.min[along], door.box.max[along]);
   const make = (ranges: Record<Axis, [number, number]>): BoxSolid =>
@@ -277,6 +275,15 @@ function hingeCuts(j: HingeJoint, visible: Map<string, Placement>, sub: (id: str
       } as Record<Axis, [number, number]>;
       sub(j.door, make(ranges));
       sub(j.case, make({ ...ranges, [thick]: span(f.back, f.back - f.out * LEAF_DEPTH) } as Record<Axis, [number, number]>));
+    }
+  } else if (p.kind === 'butt' && j.mounting === 'leaf') {
+    // Under the leaf and the top, across the joint line.
+    const leaf = 1;
+    for (const c of centers) {
+      const a = span(c - p.size / 2, c + p.size / 2);
+      sub(j.door, make({ [lateral]: span(f.sideAt, f.sideAt - f.sideSign * leaf), [thick]: span(f.front, f.front + LEAF_DEPTH), [along]: a } as Record<Axis, [number, number]>));
+      const under = kase.box.min[thick];
+      sub(j.case, make({ [lateral]: span(f.sideAt, f.sideAt + f.sideSign * leaf), [thick]: span(under, under + LEAF_DEPTH), [along]: a } as Record<Axis, [number, number]>));
     }
   } else if (p.kind === 'european') {
     const [h0, h1] = span(f.back, f.back + f.out * CUP_DEPTH);
@@ -348,11 +355,9 @@ export function geometryIssues(input: ShapeInput, result: ShapeResult, names: (i
 }
 
 function hingeHit(j: HingeJoint, project: Project, visible: Map<string, Placement>) {
-  const door = visible.get(j.door);
-  const kase = visible.get(j.case);
-  if (!door || !kase) return undefined;
-  const p = hingeParams(j, hingedEdgeLength(j.side, door.dims));
-  const f = hingeFrame(j, p, door, kase);
+  const h = hingeSetup(project, j, visible);
+  if (!h) return undefined;
+  const { p, f } = h;
   const movers = swingingParts(project, j);
   const moving = movers.map((id) => visible.get(id)).filter((x): x is Placement => !!x);
   const others = [...visible].filter(([id]) => !movers.includes(id)).map(([id, pl]) => ({ id, box: pl.box }));

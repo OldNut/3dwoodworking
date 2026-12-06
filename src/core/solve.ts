@@ -1,7 +1,8 @@
 // Turns a project into solved parts: visible sizes + joint allowances → cut sizes.
 
+import { hingeSetup } from './hinges.js';
 import { evaluateJoint, JOINT_NAMES, jointParts, type Feature, type JointResult, type ResolvedPart } from './joints/index.js';
-import type { Joint, Part, Project, Side } from './model.js';
+import type { HingeJoint, Joint, Part, Project, Side } from './model.js';
 import { buildShapes, geometryIssues, jointLocation, visiblePlacements, type PartShape } from './shapes.js';
 import { fitsOnSheet, maxBoardLength, StockLibrary, type StockItem } from './stock.js';
 import { formatInches } from './units.js';
@@ -84,6 +85,9 @@ export function solve(project: Project): SolvedProject {
       const p = resolved.get(id);
       if (!p) throw new Error(`part "${id}" is not available`);
       return p;
+    },
+    hingeEdge(j: HingeJoint): number | undefined {
+      return j.mounting === 'leaf' ? hingeSetup(project, j, visible)?.edge : undefined;
     },
   };
 

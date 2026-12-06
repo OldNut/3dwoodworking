@@ -5,11 +5,14 @@ import {
   pickItem,
   boxCenter,
   type Box,
+  type Vec3,
   HINGE_KINDS,
   HINGE_MOUNTINGS,
   HINGE_NAMES,
   hingeDraft,
-  hingedEdgeLength,
+  hingeSetup,
+  visiblePlacements,
+  canDropLeaf,
   hingeHardware,
   isAssembly,
   itemsBox,
@@ -489,6 +492,16 @@ function ConnectPartsPanel({ ids, solved }: { ids: [string, string]; solved: Sol
       )}
       <h3>Hinge</h3>
       <div className="suggestions">
+        {[
+          [g0, g1],
+          [g1, g0],
+        ]
+          .filter(([a, b]) => canDropLeaf(a!.placement.box, b!.placement.box))
+          .map(([a, b]) => (
+            <button key={`leaf:${a!.id}`} onClick={() => addJoint({ type: 'hinge', door: a!.id, case: b!.id, side: 'edgeA', mounting: 'leaf' })}>
+              {a!.name} drops down from {b!.name}
+            </button>
+          ))}
         <button onClick={() => addJoint(hingeDraft(g0, g1))}>
           {g0.name} swings on {g1.name}
         </button>
@@ -598,26 +611,44 @@ function ConnectItemsPanel({ ids, solved }: { ids: [string, string]; solved: Sol
 }
 
 /**
- * A door (one part) and a case (an assembly): the case parts it could swing on, nearest first, labelled with
- * which side of the door they are on so "Side" and "Side" can be told apart.
+ * Hinges between two items where at least one is an assembly. The one that swings is the single part, or, between
+ * two assemblies, the smaller. Offers a drop leaf when it sits level beside the other, and otherwise the parts of the
+ * other it could swing on, nearest first, labelled with which side they're on so "Side" and "Side" can be told apart.
  */
 function hingeChoices(solved: SolvedProject, ids: [string, string]): Array<{ label: string; joint: JointDraft }> {
   const project = solved.project;
-  const doorId = ids.find((id) => !isAssembly(project, id));
-  const caseId = ids.find((id) => id !== doorId);
-  if (!doorId || !caseId) return [];
-  const door = geometryOf(solved, doorId);
-  if (!door) return [];
-  const d = door.placement.box;
+  const partsOf = (id: string) =>
+    expandItems(project, [id])
+      .map((p) => geometryOf(solved, p))
+      .filter((g): g is PartGeometry => !!g);
+  const boxOf = (gs: PartGeometry[]): Box => ({
+    min: [0, 1, 2].map((a) => Math.min(...gs.map((g) => g.placement.box.min[a]!))) as Vec3,
+    max: [0, 1, 2].map((a) => Math.max(...gs.map((g) => g.placement.box.max[a]!))) as Vec3,
+  });
+  const volume = (b: Box) => (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]);
+  const nameOf = (id: string) => project.parts.find((p) => p.id === id)?.name ?? project.assemblies?.find((a) => a.id === id)?.name ?? id;
+  const groups = ids.map(partsOf);
+  if (!groups[0]!.length || !groups[1]!.length) return [];
+  const asm = ids.map((id) => isAssembly(project, id));
+  const di = asm[0] !== asm[1] ? (asm[0] ? 1 : 0) : volume(boxOf(groups[0]!)) <= volume(boxOf(groups[1]!)) ? 0 : 1;
+  const doorParts = groups[di]!;
+  const caseParts = groups[1 - di]!;
+  const doorName = nameOf(ids[di]!);
+  const d = boxOf(doorParts);
   const dc = boxCenter(d);
-  const gap = (b: Box) => Math.hypot(...[0, 1, 2].map((i) => Math.max(0, b.min[i]! - d.max[i]!, d.min[i]! - b.max[i]!)));
-  const near = expandItems(project, [caseId])
-    .map((id) => geometryOf(solved, id))
-    .filter((g): g is PartGeometry => !!g)
-    .map((g) => ({ g, gap: gap(g.placement.box) }))
-    .sort((a, b) => a.gap - b.gap);
+  const gap = (a: Box, b: Box) => Math.hypot(...[0, 1, 2].map((i) => Math.max(0, b.min[i]! - a.max[i]!, a.min[i]! - b.max[i]!)));
+  const nearestDoorPart = (to: Box) => [...doorParts].sort((x, y) => gap(x.placement.box, to) - gap(y.placement.box, to))[0]!;
+
+  // A drop leaf: level with the top, alongside one of its parts.
+  const top = caseParts.find((g) => canDropLeaf(d, g.placement.box));
+  if (top) {
+    const leaf = nearestDoorPart(top.placement.box);
+    return [{ label: `${doorName} drops down from ${top.name}`, joint: { type: 'hinge', door: leaf.id, case: top.id, side: 'edgeA', mounting: 'leaf' } }];
+  }
+
+  const near = caseParts.map((g) => ({ g, gap: gap(d, g.placement.box) })).sort((a, b) => a.gap - b.gap);
   // Among the parts close by, the likely ones sit at an edge of the door (a side, the top), not behind its middle.
-  const t = door.placement.thicknessDir.axis;
+  const t = nearestDoorPart(near[0]!.g.placement.box).placement.thicknessDir.axis;
   const offEdge = (g: PartGeometry) => {
     const c = boxCenter(g.placement.box);
     return Math.min(...[0, 1, 2].filter((a) => a !== t).flatMap((a) => [Math.abs(c[a]! - d.min[a]!), Math.abs(c[a]! - d.max[a]!)]));
@@ -628,7 +659,8 @@ function hingeChoices(solved: SolvedProject, ids: [string, string]): Array<{ lab
     const dx = c[0] - dc[0];
     const dy = c[1] - dc[1];
     const where = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'bottom' : 'top';
-    return { label: `${door.name} swings on ${g.name}${g.name.toLowerCase().includes(where) ? '' : ` (${where})`}`, joint: hingeDraft(door, g) };
+    const door = nearestDoorPart(g.placement.box);
+    return { label: `${doorName} swings on ${g.name}${g.name.toLowerCase().includes(where) ? '' : ` (${where})`}`, joint: hingeDraft(door, g) };
   });
 }
 
@@ -686,7 +718,8 @@ const FIELDS: Record<Joint['type'], FieldSpec[]> = {
       key: 'mounting',
       label: 'Mounting',
       kind: 'choice',
-      options: () => HINGE_MOUNTINGS.map((m) => [m, m === 'inset' ? 'Inset door' : m === 'overlay' ? 'Overlay door' : 'Lid'] as [string, string]),
+      options: () =>
+        HINGE_MOUNTINGS.map((m) => [m, m === 'inset' ? 'Inset door' : m === 'overlay' ? 'Overlay door' : m === 'lid' ? 'Lid' : 'Drop leaf'] as [string, string]),
     },
     {
       key: 'kind',
@@ -731,7 +764,8 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
     if (joint.type === 'hinge') {
       const kind = String(defaults.kind ?? '');
       if (fs.key === 'reveal') return joint.mounting === 'inset';
-      if (fs.key === 'overlay') return joint.mounting !== 'inset';
+      if (fs.key === 'overlay') return joint.mounting === 'overlay' || joint.mounting === 'lid';
+      if (fs.key === 'side') return joint.mounting !== 'leaf'; // worked out from where the leaf sits
       if (fs.key === 'size') return kind === 'butt' || kind === 'no-mortise';
       if (fs.key === 'count') return kind !== 'piano';
     }
@@ -853,8 +887,9 @@ function JointInspector({ id, solved }: { id: string; solved: SolvedProject }) {
 function HingeExtras({ joint, solved }: { joint: Extract<Joint, { type: 'hinge' }>; solved: SolvedProject }) {
   const fitDoorToOpening = useStore((s) => s.fitDoorToOpening);
   const [message, setMessage] = useState<string | null>(null);
-  const door = solved.parts.find((p) => p.part.id === joint.door);
-  const hardware = door ? hingeHardware(joint, hingedEdgeLength(joint.side, door)) : undefined;
+  const setup = hingeSetup(solved.project, joint, visiblePlacements(solved.project, solved.library));
+  const hardware = setup ? hingeHardware(setup.joint, setup.edge) : undefined;
+  const leaf = joint.mounting === 'leaf';
   const how =
     joint.mounting === 'inset'
       ? 'opening minus the gap all round'
@@ -870,12 +905,16 @@ function HingeExtras({ joint, solved }: { joint: Extract<Joint, { type: 'hinge' 
           </span>
         </Row>
       )}
-      <SwingSlider joint={joint} solved={solved} />
-      <div className="button-row">
-        <button onClick={() => setMessage(fitDoorToOpening(joint.id) ?? 'Done.')} title={`Size the door to the ${how}`}>
-          Fit to opening
-        </button>
-      </div>
+      <SwingSlider joint={joint} solved={solved} label={leaf ? 'Lowered' : 'Open'} />
+      {leaf ? (
+        <p className="hint">The leaf swings down from the top's edge on hinges under both. Everything grouped with the leaf drops with it.</p>
+      ) : (
+        <div className="button-row">
+          <button onClick={() => setMessage(fitDoorToOpening(joint.id) ?? 'Done.')} title={`Size the door to the ${how}`}>
+            Fit to opening
+          </button>
+        </div>
+      )}
       {message && <p className="hint">{message}</p>}
     </>
   );

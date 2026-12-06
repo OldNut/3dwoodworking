@@ -1,6 +1,6 @@
 // Drawings made from the solved model.
 
-import { boxCenter, freeEdgePoint, hingedEdgeLength, hingeFrame, hingeParams, swingPoint, visiblePlacements } from '../core/index.js';
+import { boxCenter, freeEdgePoint, hingeSetup, swingPoint, visiblePlacements } from '../core/index.js';
 import type { SolvedProject } from '../core/solve.js';
 import { shapeMesh, type ManifoldModule } from '../geometry/solids.js';
 import type { Swing } from './sheet.js';
@@ -20,11 +20,9 @@ export function swingArcs(solved: SolvedProject): Swing[] {
   const out: Swing[] = [];
   for (const j of solved.project.joints) {
     if (j.type !== 'hinge') continue;
-    const door = visible.get(j.door);
-    const kase = visible.get(j.case);
-    if (!door || !kase) continue;
-    const p = hingeParams(j, hingedEdgeLength(j.side, door.dims));
-    const f = hingeFrame(j, p, door, kase);
+    const h = hingeSetup(solved.project, j, visible);
+    if (!h) continue;
+    const { door, p, f } = h;
     const start = freeEdgePoint(f, door);
     const steps = Math.max(2, Math.ceil(p.maxAngle / 5));
     const points = Array.from({ length: steps + 1 }, (_, i) => swingPoint(f, start, (p.maxAngle * i) / steps));
