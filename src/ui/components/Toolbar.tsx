@@ -33,8 +33,8 @@ export function Toolbar() {
         <button onClick={openProject} title="⌘O" disabled={locked}>
           Open…
         </button>
-        <button onClick={() => saveProject(false)} title="⌘S">
-          Save
+        <button onClick={() => saveProject(false)} title="Write the project to its file (⌘S)">
+          Export
         </button>
         <button onClick={() => saveProject(true)} title="⇧⌘S">
           Save As…

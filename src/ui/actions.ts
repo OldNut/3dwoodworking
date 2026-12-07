@@ -74,8 +74,8 @@ export async function saveProject(saveAs: boolean) {
     if (!canSaveInPlace && !toldAboutDownloads) {
       toldAboutDownloads = true;
       window.alert(
-        `Saved a copy of ${name} to your Downloads folder.\n\nThis browser can't save over a file, so each Save downloads a new copy. ` +
-          'In Chrome or Edge, Save writes to the same file every time, and the desktop app will too.',
+        `Saved a copy of ${name} to your Downloads folder.\n\nThis browser can't save over a file, so each Export downloads a new copy. ` +
+          'In Chrome or Edge, Export writes to the same file every time, and the desktop app will too.',
       );
     }
   } catch (e) {
