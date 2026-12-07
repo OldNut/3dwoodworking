@@ -407,7 +407,10 @@ the same edit operations, billed to the Claude plan instead of an API key. Its t
   only pages served from this computer. An open WoodCAD page connects (Server-Sent Events for the server's messages,
   POSTs for its project and selection after each change), so the tools work on the project on screen and
   `describe_project` says what's selected. Claude's changes come back as they're made; hand edits pause until it has
-  been quiet for 4 seconds, and that burst is one undo step. Claude's `undo` takes back only its own last burst, and
+  been quiet for 4 seconds, and that burst is one undo step. Each change Claude sends carries a version number, and the page says
+  which version it had applied when it posts; a post that hasn't caught up keeps its selection but not its project,
+  so a late post can't make Claude's next edit start from a project missing its last change (that dropped joints
+  and reused their ids). Claude's `undo` takes back only its own last burst, and
   is refused if you've changed something by hand since. With several windows open only the one used last (focused)
   is linked; only one server can hold the port, so with both Claude apps running the first one started gets the
   link. The page retries every 3 seconds while no server is running. The Assistant tab shows the link's state above

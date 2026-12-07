@@ -74,6 +74,8 @@ interface Window {
   events: ServerResponse;
   /** The project and selection, as last posted. */
   state: PageState | null;
+  /** How many changes Claude has sent this window (its project, or an undo). */
+  version: number;
 }
 
 /** Every WoodCAD window connected, by the id it made up. */
@@ -156,7 +158,7 @@ const link = createServer(async (req, res) => {
     }
     res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(': connected\n\n');
-    windows.set(id, { events: res, state: null });
+    windows.set(id, { events: res, state: null, version: 0 });
     sendTo(windows.get(id), { type: 'active', on: false });
     if (!activeId) setActive(id);
     const ping = setInterval(() => res.write(': ping\n\n'), 15000);
@@ -172,10 +174,13 @@ const link = createServer(async (req, res) => {
       const s = JSON.parse(await readBody(req)) as PageState;
       const w = windows.get(String(s.page));
       if (!w) throw new Error('not connected');
+      // Sent before Claude's latest change reached the page: keep the server's newer project.
+      const stale = !(Number(s.seen) >= w.version) && !!w.state;
       w.state = {
         page: String(s.page),
         focused: !!s.focused,
-        project: loadProject(s.project),
+        seen: Number(s.seen) || 0,
+        project: stale ? w.state!.project : loadProject(s.project),
         selection: Array.isArray(s.selection) ? s.selection.map(String) : [],
         fileName: s.fileName ?? null,
       };
@@ -185,7 +190,7 @@ const link = createServer(async (req, res) => {
         windows.set(w.state.page, w);
         setActive(w.state.page);
       }
-      if (activeId === w.state.page) {
+      if (activeId === w.state.page && !stale) {
         const waiting = stateWaiters;
         stateWaiters = [];
         for (const wake of waiting) wake();
@@ -206,7 +211,8 @@ link.on('error', (e: NodeJS.ErrnoException) => {
       : `The link to WoodCAD couldn't start: ${e.message}`;
   console.error(linkError);
 });
-link.listen(LINK_PORT, '127.0.0.1');
+// WOODCAD_LINK_PORT is for tests; WoodCAD pages always use LINK_PORT.
+link.listen(Number(process.env.WOODCAD_LINK_PORT) || LINK_PORT, '127.0.0.1');
 
 // ---- A project file ----------------------------------------------------------------------
 
@@ -279,8 +285,9 @@ function target(): Target {
       },
     };
   }
-  const p = page();
-  if (p) {
+  const w = active();
+  const p = w?.state;
+  if (w && p) {
     return {
       project: p.project,
       note: '',
@@ -288,12 +295,12 @@ function target(): Target {
       set(next) {
         p.project = next;
         markBusy(); // first, so the window counts this change as part of Claude's burst
-        send({ type: 'project', project: next });
+        send({ type: 'project', project: next, version: ++w.version });
       },
       async undo() {
         const before = p.project;
         markBusy();
-        send({ type: 'undo' });
+        send({ type: 'undo', version: ++w.version });
         await nextState();
         const now = page();
         if (!now) return 'WoodCAD was closed.';

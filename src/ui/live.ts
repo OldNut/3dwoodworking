@@ -31,13 +31,15 @@ export function startLink(): () => void {
   let stopped = false;
   /** Whether the next change from Claude joins the previous undo step. */
   let merge = false;
+  /** The last version of Claude's changes applied here (see PageState.seen). */
+  let seen = 0;
   /** The project as Claude last left it: Claude's undo only takes back its own change, not one made by hand since. */
   let claudeLast: unknown = null;
 
   const post = () => {
     if (!useLink.getState().connected) return;
     const { project, selection, fileName } = useStore.getState();
-    const body: PageState = { page: PAGE_ID, focused: document.hasFocus(), project, selection, fileName };
+    const body: PageState = { page: PAGE_ID, focused: document.hasFocus(), seen, project, selection, fileName };
     // text/plain keeps it a simple request (no preflight).
     void fetch(`${LINK_URL}/state`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }).catch(() => {});
   };
@@ -53,6 +55,7 @@ export function startLink(): () => void {
     const store = useStore.getState();
     if (e.type === 'project') {
       store.applyRemote(e.project, merge);
+      seen = e.version;
       merge = true;
       claudeLast = useStore.getState().project;
     } else if (e.type === 'busy') {
@@ -62,6 +65,7 @@ export function startLink(): () => void {
     } else if (e.type === 'undo') {
       if (store.project === claudeLast) store.undoRemote();
       claudeLast = null;
+      seen = e.version;
       merge = false;
       post(); // the server waits for this
     }
@@ -85,6 +89,7 @@ export function startLink(): () => void {
     }
     source = new EventSource(`${LINK_URL}/events?page=${PAGE_ID}`);
     source.onopen = () => {
+      seen = 0; // a new connection counts from the start
       useLink.setState({ connected: true });
       post();
     };

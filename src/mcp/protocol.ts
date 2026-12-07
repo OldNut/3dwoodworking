@@ -14,6 +14,12 @@ export interface PageState {
   page: string;
   /** The window has the keyboard focus: it becomes the linked one. */
   focused: boolean;
+  /**
+   * The last version of Claude's changes the page had applied when it posted. A post that hasn't caught up with
+   * Claude's latest change (it was sent while that change was on its way) keeps its selection but not its project,
+   * so Claude's next edit never starts from a project missing its last one.
+   */
+  seen: number;
   project: Project;
   selection: string[];
   fileName: string | null;
@@ -22,11 +28,11 @@ export interface PageState {
 /** What the server sends the page. */
 export type LinkEvent =
   /** Claude changed the project. */
-  | { type: 'project'; project: Project }
+  | { type: 'project'; project: Project; version: number }
   /** Claude started or stopped making changes: the page pauses hand edits meanwhile. */
   | { type: 'busy'; on: boolean }
   /** Claude asked to undo the last change. */
-  | { type: 'undo' }
+  | { type: 'undo'; version: number }
   /** Whether this window is the linked one. */
   | { type: 'active'; on: boolean };
 
