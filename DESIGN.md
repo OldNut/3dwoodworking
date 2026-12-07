@@ -221,6 +221,10 @@ Tooling: Vite, TypeScript, React, Three.js (+ `@react-three/fiber`), Vitest for 
    remembered across reloads (its handle is kept in IndexedDB). Mouse, as in Tinkercad: left-drag a part to slide it
    across the floor plane, left-drag empty space to box-select, right-drag orbits, middle-drag pans, the wheel zooms. Joints don't yet follow
    when a part is moved away; that's the "anchored ends" work in milestone 3.
+   Hiding: a part or assembly can be hidden from the 3D view (`hidden` in the file; Hide/Show in its panel, or H).
+   Everything in a hidden assembly is hidden with it. Hidden parts aren't drawn, picked, box-selected, snapped to or
+   fitted in view, but stay in the cut list, drawings and joints. The Project page lists them above the joints, each
+   with Show. A pasted copy is always shown.
 3. ✅ **Joint geometry + anchored ends.** Tenons, mortises, dados, laps, miters shown in 3D; moving a leg resizes its aprons.
    Also: warn when two tenons meet inside a leg (e.g. 1" tenons from two sides of a 1½" leg), and suggest mitering their ends.
    Done: part shapes are built in `src/core/shapes.ts` (boxes and prisms) and turned into solids with manifold-3d;

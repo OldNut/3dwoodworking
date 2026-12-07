@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   assemblyOf,
   expandItems,
+  hiddenBy,
   pickItem,
   boxCenter,
   type Box,
@@ -25,6 +26,7 @@ import {
   type Joint,
   type JointDraft,
   type Part,
+  type Project,
   type PartGeometry,
   type Side,
   type SolvedProject,
@@ -124,6 +126,7 @@ function ProjectPanel({ solved }: { solved: SolvedProject }) {
         Add stock from the left. Select one part to edit it; select two parts that touch (Shift-click) to join them.
         Select several and Group (⌘G) to make an assembly you can move and copy as one.
       </p>
+      <HiddenList project={project} />
       {project.joints.length > 0 && (
         <>
           <h3>Joints ({project.joints.length})</h3>
@@ -137,6 +140,41 @@ function ProjectPanel({ solved }: { solved: SolvedProject }) {
             ))}
           </ul>
         </>
+      )}
+    </>
+  );
+}
+
+/** Parts and assemblies hidden from the 3D view, to find them again and show them. */
+function HiddenList({ project }: { project: Project }) {
+  const select = useStore((s) => s.select);
+  const setHidden = useStore((s) => s.setHidden);
+  const hidden = [
+    ...(project.assemblies ?? []).filter((a) => a.hidden).map((a) => ({ id: a.id, name: a.name, kind: 'assembly' })),
+    ...project.parts.filter((p) => p.hidden).map((p) => ({ id: p.id, name: p.name, kind: 'part' })),
+  ];
+  if (!hidden.length) return null;
+  return (
+    <>
+      <h3>Hidden ({hidden.length})</h3>
+      <p className="hint small">Not drawn in the 3D view, but still in the cut list and the drawings.</p>
+      <ul className="link-list hidden-list">
+        {hidden.map((h) => (
+          <li key={h.id}>
+            <button className="link" onClick={() => select([h.id])} title="Select it">
+              {h.name}
+              {h.kind === 'assembly' ? ' (assembly)' : ''}
+            </button>
+            <button className="small" onClick={() => setHidden([h.id], false)}>
+              Show
+            </button>
+          </li>
+        ))}
+      </ul>
+      {hidden.length > 1 && (
+        <button className="small" onClick={() => setHidden(hidden.map((h) => h.id), false)}>
+          Show all
+        </button>
       )}
     </>
   );
@@ -157,6 +195,8 @@ function GroupFooter() {
 }
 
 function MultiPanel({ count }: { count: number }) {
+  const selection = useStore((s) => s.selection);
+  const project = useStore((s) => s.project);
   const deleteSelection = useStore((s) => s.deleteSelection);
   const duplicateSelection = useStore((s) => s.duplicateSelection);
   const rotateSelection = useStore((s) => s.rotateSelection);
@@ -170,6 +210,7 @@ function MultiPanel({ count }: { count: number }) {
           Group
         </button>
         <button onClick={() => rotateSelection(1)}>Turn</button>
+        <HideButton ids={selection} project={project} />
         <button onClick={duplicateSelection}>Duplicate</button>
         <button className="danger" onClick={deleteSelection}>
           Delete
@@ -205,6 +246,7 @@ function AssemblyPanel({ id, solved }: { id: string; solved: SolvedProject }) {
   return (
     <>
       <h2>Assembly</h2>
+      <HiddenNotice id={id} project={project} />
       <Row label="Name">
         <TextField value={assembly.name} onCommit={(name) => renameAssembly(id, name || assembly.name)} />
       </Row>
@@ -262,6 +304,7 @@ function AssemblyPanel({ id, solved }: { id: string; solved: SolvedProject }) {
             <button className="link" onClick={() => open(m)}>
               {nameOf(m)}
               {isAssembly(project, m) ? ' (assembly)' : ''}
+              {(project.parts.find((p) => p.id === m) ?? project.assemblies?.find((a) => a.id === m))?.hidden ? ' (hidden)' : ''}
             </button>
           </li>
         ))}
@@ -271,6 +314,7 @@ function AssemblyPanel({ id, solved }: { id: string; solved: SolvedProject }) {
         assemblies to group this with them.
       </p>
       <div className="button-row spaced">
+        <HideButton ids={[id]} project={project} />
         <button onClick={ungroupSelection} title="⇧⌘G">
           Ungroup
         </button>
@@ -282,6 +326,54 @@ function AssemblyPanel({ id, solved }: { id: string; solved: SolvedProject }) {
         </button>
       </div>
     </>
+  );
+}
+
+// ---- Hiding from the 3D view ------------------------------------------------
+
+/** Says so when the item isn't drawn: hidden itself, or inside a hidden assembly. */
+function HiddenNotice({ id, project }: { id: string; project: Project }) {
+  const setHidden = useStore((s) => s.setHidden);
+  const select = useStore((s) => s.select);
+  const item = project.parts.find((p) => p.id === id) ?? project.assemblies?.find((a) => a.id === id);
+  const by = hiddenBy(project, id);
+  if (item?.hidden)
+    return (
+      <p className="notice hidden-notice">
+        Hidden from the 3D view. It's still in the cut list and the drawings.{' '}
+        <button className="link" onClick={() => setHidden([id], false)}>
+          Show
+        </button>
+      </p>
+    );
+  if (by)
+    return (
+      <p className="notice hidden-notice">
+        Hidden along with{' '}
+        <button className="link" onClick={() => select([by.id])}>
+          {by.name}
+        </button>
+        .{' '}
+        <button className="link" onClick={() => setHidden([by.id], false)}>
+          Show {by.name}
+        </button>
+      </p>
+    );
+  return null;
+}
+
+/** Hide the selection, or show it again when it's all hidden. */
+function HideButton({ ids, project }: { ids: string[]; project: Project }) {
+  const setHidden = useStore((s) => s.setHidden);
+  const items = ids.map((id) => project.parts.find((p) => p.id === id) ?? project.assemblies?.find((a) => a.id === id));
+  const allHidden = items.every((i) => i?.hidden);
+  return (
+    <button
+      onClick={() => setHidden(ids, !allHidden)}
+      title={allHidden ? 'Show in the 3D view again (H)' : 'Leave out of the 3D view; it stays in the cut list and drawings (H)'}
+    >
+      {allHidden ? 'Show' : 'Hide'}
+    </button>
   );
 }
 
@@ -310,6 +402,7 @@ function PartInspector({ id, solved }: { id: string; solved: SolvedProject }) {
   return (
     <>
       <h2>Part</h2>
+      <HiddenNotice id={id} project={solved.project} />
       <Row label="Name">
         <TextField value={part.name} onCommit={(name) => set({ name: name || part.name })} />
       </Row>
@@ -439,6 +532,7 @@ function PartInspector({ id, solved }: { id: string; solved: SolvedProject }) {
         case, and any number can be grouped (⌘G).
       </p>
       <div className="button-row spaced">
+        <HideButton ids={[id]} project={solved.project} />
         <button onClick={duplicateSelection}>Duplicate</button>
         <button className="danger" onClick={deleteSelection}>
           Delete

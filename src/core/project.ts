@@ -144,7 +144,8 @@ function readAssembly(r: Reader, o: Obj, p: string): Assembly | undefined {
     return r.fail(`${p}.members`, 'must be a list of part or assembly ids');
   }
   if (!id || !name) return undefined;
-  return { id, name, members: [...members] as string[] };
+  const hidden = r.bool(o, 'hidden', p) || undefined;
+  return defined({ id, name, members: [...members] as string[], hidden });
 }
 
 /** Members must exist, belong to one assembly only, and no assembly may contain itself. */
@@ -240,8 +241,9 @@ function readPart(r: Reader, o: Obj, p: string): Part | undefined {
   const species = r.str(o, 'species', p, false);
   const position = readVec(r, o, 'position', p);
   const rotation = readTurns(r, o, 'rotation', p);
+  const hidden = r.bool(o, 'hidden', p) || undefined;
   if (!id || !stock || length === undefined || !name) return undefined;
-  return defined({ id, name, stock, length, width, species, position, rotation });
+  return defined({ id, name, stock, length, width, species, position, rotation, hidden });
 }
 
 function readVec(r: Reader, o: Obj, key: string, p: string): Vec3 | undefined {

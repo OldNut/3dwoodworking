@@ -59,6 +59,9 @@ Example projects are in the app's Examples menu and in `fixtures/`.
   pan, and scroll to zoom.
 - **Joints and hinges:** Shift-click two parts or assemblies, then pick a joint or hinge in the panel on the right.
 - **Assemblies:** Shift-click several items, then Group (⌘G).
+- **Hiding:** select a part or assembly and click Hide in the panel on the right, or press H, to take it out of the 3D
+  view so you can see inside. It stays in the cut list and the drawings. Hidden items are listed on the Project page
+  (click empty space) with a Show button for each.
 - **Files:** projects are plain `.json` files. Open… reads one. Export (⌘S) writes the project back to its file, and
   Save As… writes it to a new one.
 - **Assistant:** open the Assistant tab, paste your Claude API key, and describe what to build or change. The key is

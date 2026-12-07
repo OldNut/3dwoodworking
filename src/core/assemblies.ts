@@ -16,6 +16,19 @@ export function isAssembly(project: Project, id: string): boolean {
   return project.assemblies?.some((a) => a.id === id) ?? false;
 }
 
+/** Parts left out of the 3D view: hidden themselves, or inside a hidden assembly. */
+export function hiddenParts(project: Project): Set<string> {
+  const hiddenAssemblies = (project.assemblies ?? []).filter((a) => a.hidden).map((a) => a.id);
+  return new Set([...project.parts.filter((p) => p.hidden).map((p) => p.id), ...expandItems(project, hiddenAssemblies)]);
+}
+
+/** The hidden assembly that hides `id` along with it, if any (not counting `id` itself). */
+export function hiddenBy(project: Project, id: string): Assembly | undefined {
+  return ancestors(project, id)
+    .map((a) => project.assemblies?.find((x) => x.id === a))
+    .find((a) => a?.hidden);
+}
+
 /** The chain of assemblies holding `id`, innermost first. */
 export function ancestors(project: Project, id: string): string[] {
   const out: string[] = [];
@@ -202,7 +215,9 @@ export function pasteClip(project: Project, clip: Clip, offset: Vec3, into: stri
 
   for (const p of clip.parts) {
     const pos = p.position ?? [0, 0, 0];
-    project.parts.push({ ...structuredClone(p), id: map(p.id), position: [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]] });
+    // A pasted copy is always shown, so you can see where it went.
+    const { hidden: _hidden, ...copy } = structuredClone(p);
+    project.parts.push({ ...copy, id: map(p.id), position: [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]] });
   }
   for (const j of clip.joints) project.joints.push({ ...renameJoint(j, map), id: fresh(j.id, 'j') });
   if (clip.assemblies.length) {

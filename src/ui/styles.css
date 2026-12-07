@@ -872,3 +872,21 @@ fieldset.locked {
     opacity: 0.3;
   }
 }
+
+/* Hidden from the 3D view. */
+.hidden-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.hidden-list + button {
+  margin-top: 6px;
+}
+button.small {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.hidden-notice .link {
+  font-size: inherit;
+}

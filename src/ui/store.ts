@@ -136,6 +136,8 @@ interface State {
   turnSelection(turn: Mat3, center: Vec3): void;
   groupSelection(name?: string): void;
   ungroupSelection(): void;
+  /** Hide parts and/or assemblies from the 3D view, or show them again (one undo step). */
+  setHidden(ids: string[], hidden: boolean): void;
   renameAssembly(id: string, name: string): void;
 
   addJoint(draft: JointDraft): string;
@@ -503,6 +505,18 @@ export const useStore = create<State>()((set, get) => ({
       id = groupItems(d, selection, name ?? `Assembly ${n}`);
     });
     set({ selection: [id] });
+  },
+
+  setHidden(ids, hidden) {
+    if (!ids.length) return;
+    get().commit((d) => {
+      for (const id of ids) {
+        const item = d.parts.find((p) => p.id === id) ?? d.assemblies?.find((a) => a.id === id);
+        if (!item) continue;
+        if (hidden) item.hidden = true;
+        else delete item.hidden;
+      }
+    });
   },
 
   ungroupSelection() {

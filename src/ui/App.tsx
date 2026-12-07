@@ -73,6 +73,10 @@ function useShortcuts() {
         s.toggleSnapping();
       } else if (key === 'x') {
         s.toggleXray();
+      } else if (key === 'h' && s.selection.length) {
+        // Hide the selection, or show it again if it's all hidden already.
+        const items = s.selection.map((id) => s.project.parts.find((p) => p.id === id) ?? s.project.assemblies?.find((a) => a.id === id));
+        s.setHidden(s.selection, !items.every((i) => i?.hidden));
       }
     };
     window.addEventListener('keydown', onKey);

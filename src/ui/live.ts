@@ -25,6 +25,8 @@ const PAGE_ID = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto
 const RETRY_MS = 3000;
 
 export function startLink(): () => void {
+  // ?nolink keeps this page off the link (for trying things without Claude's edits landing here).
+  if (new URLSearchParams(location.search).has('nolink')) return () => {};
   let source: EventSource | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let postTimer: ReturnType<typeof setTimeout> | undefined;

@@ -6,6 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
   boxCenter,
   expandItems,
+  hiddenParts,
   hingeSetup,
   isAssembly,
   pickItem,
@@ -97,7 +98,10 @@ export function Viewport() {
       if (geo) geos.set(part.id, geo);
     }
     const swung = swingTransforms(solved, swing, geos);
+    // Hidden parts aren't drawn, picked, box-selected, snapped to or fitted in view.
+    const hidden = hiddenParts(solved.project);
     for (const part of solved.project.parts) {
+      if (hidden.has(part.id)) continue;
       const stock = solved.library.get(part.stock);
       const p = preview && preview.id === part.id ? { ...part, ...preview } : part;
       const geo = stock && partGeometry(p, stock);

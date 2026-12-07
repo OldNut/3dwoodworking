@@ -43,6 +43,8 @@ export interface Part {
   position?: Vec3;
   /** Default [0, 0, 0] (lying flat, length along X). */
   rotation?: QuarterTurns;
+  /** Left out of the 3D view (still in the cut list, drawings and joints). */
+  hidden?: boolean;
 }
 
 // ---- Joints -------------------------------------------------------------
@@ -246,6 +248,8 @@ export interface Assembly {
   name: string;
   /** Part ids and assembly ids. Each belongs to at most one assembly. */
   members: string[];
+  /** Everything in it is left out of the 3D view (still in the cut list, drawings and joints). */
+  hidden?: boolean;
 }
 
 export interface Project {
