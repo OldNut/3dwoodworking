@@ -387,6 +387,7 @@ function readJoint(r: Reader, o: Obj, p: string): Joint | undefined {
         reveal: r.len(o, 'reveal', p),
         overlay: r.len(o, 'overlay', p),
         maxAngle: r.num(o, 'maxAngle', p),
+        flip: r.bool(o, 'flip', p),
       };
       break;
     }

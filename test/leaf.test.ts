@@ -6,6 +6,7 @@ import { PROJECT_FORMAT, PROJECT_VERSION, type HingeJoint, type Project } from '
 import { visiblePlacements } from '../src/core/shapes.js';
 import { buildCutList } from '../src/core/cutlist.js';
 import { solve } from '../src/core/solve.js';
+import { loadProject, serializeProject } from '../src/core/project.js';
 import { StockLibrary } from '../src/core/stock.js';
 
 const empty = (): Project => ({ format: PROJECT_FORMAT, version: PROJECT_VERSION, name: 'Test', settings: {}, stock: [], parts: [], joints: [] });
@@ -99,5 +100,12 @@ describe('gate leg', () => {
     e.apply('update_joint', { id: e.project.joints[0]!.id, options: { flip: true } });
     expect(openTo(e, 90)[0]).toBeLessThan(0);
     expect(solve(e.project).issues).toEqual([]);
+  });
+
+  it('keeps "opens the other way" through saving and loading (and so through the live link)', () => {
+    const e = gate();
+    e.apply('join_parts', { a: 'stile', b: 'leg', type: 'hinge', options: { kind: 'piano', flip: true } });
+    const back = loadProject(JSON.parse(serializeProject(e.project)));
+    expect((back.joints[0] as HingeJoint).flip).toBe(true);
   });
 });
