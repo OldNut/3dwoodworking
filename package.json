@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "cutlist": "tsx src/cli/cutlist.ts",
     "drawing": "tsx src/cli/drawing.ts",
-    "assistant": "tsx src/cli/assistant.ts"
+    "assistant": "tsx src/cli/assistant.ts",
+    "mcp": "tsx src/mcp/server.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -28,6 +29,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "manifold-3d": "^3.5.5",

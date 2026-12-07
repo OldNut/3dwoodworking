@@ -21,6 +21,12 @@ interface StoredHandle extends FileHandle {
 }
 
 let currentHandle: StoredHandle | null = null;
+/** When the open file last changed as far as this app knows (opened or saved here). */
+let knownModified = 0;
+
+async function noteModified(handle: FileHandle) {
+  knownModified = (await handle.getFile()).lastModified;
+}
 
 // The open file's handle is kept in IndexedDB, so Save still writes to the same file after the page reloads
 // (the project itself comes back from the autosave).
@@ -59,6 +65,7 @@ async function restoredHandle(fileName: string | null): Promise<StoredHandle | n
   const ok = (await h.queryPermission?.({ mode: 'readwrite' })) === 'granted' || (await h.requestPermission?.({ mode: 'readwrite' })) === 'granted';
   if (!ok) return null;
   currentHandle = h;
+  await noteModified(h);
   return h;
 }
 
@@ -77,6 +84,7 @@ export async function openProjectFile(): Promise<{ text: string; name: string } 
       if (!handle) return null;
       rememberHandle(handle);
       const file = await handle.getFile();
+      knownModified = file.lastModified;
       return { text: await file.text(), name: handle.name };
     } catch (e) {
       if (isAbort(e)) return null;
@@ -112,6 +120,7 @@ export async function saveProjectFile(text: string, suggestedName: string, saveA
       const writable = await handle.createWritable();
       await writable.write(text);
       await writable.close();
+      await noteModified(handle);
       return handle.name;
     } catch (e) {
       if (isAbort(e)) return null;
@@ -125,6 +134,31 @@ export async function saveProjectFile(text: string, suggestedName: string, saveA
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return suggestedName;
+}
+
+/**
+ * Call back with the open file's new text whenever something else changes it (Claude Desktop or Claude Code
+ * through the MCP server, another editor). Checks every second while the page is visible. Returns a stop function.
+ */
+export function watchOpenFile(onChange: (text: string, name: string) => void): () => void {
+  let busy = false;
+  const timer = setInterval(async () => {
+    const h = currentHandle;
+    if (!h || busy || document.hidden) return;
+    busy = true;
+    try {
+      const file = await h.getFile();
+      if (knownModified && file.lastModified > knownModified && h === currentHandle) {
+        knownModified = file.lastModified;
+        onChange(await file.text(), h.name);
+      }
+    } catch {
+      // Moved or deleted: keep the project as it is.
+    } finally {
+      busy = false;
+    }
+  }, 1000);
+  return () => clearInterval(timer);
 }
 
 export function forgetFileHandle() {

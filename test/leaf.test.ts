@@ -73,3 +73,29 @@ describe('drop leaf', () => {
     expect(solve(e.project).issues.map((i) => i.message).join()).toMatch(/hits Back apron/);
   });
 });
+
+describe('gate leg', () => {
+  /** A gate of 2x2s beside a leg, both grouped, under a top; the gate should swing out (-x), away from the case. */
+  function gate() {
+    const e = new ProjectEditor(empty());
+    e.apply('add_part', { id: 'leg', name: 'Leg', stock: 'construction-2x2', length: 30, at: [0, 0, 20], length_along: 'y', thickness_along: 'x' });
+    e.apply('add_part', { id: 'stile', name: 'Gate stile', stock: 'construction-2x2', length: 24, at: [0, 3, 18.5], length_along: 'y', thickness_along: 'x' });
+    e.apply('add_part', { id: 'outer', name: 'Gate outer stile', stock: 'construction-2x2', length: 24, at: [0, 3, 4], length_along: 'y', thickness_along: 'x' });
+    e.apply('add_part', { id: 'case', name: 'Case side', stock: 'sheet-ply-3-4', length: 24, width: 20, at: [3, 3, 4], length_along: 'y', thickness_along: 'x' });
+    e.apply('group_items', { items: ['stile', 'outer'], name: 'Gate' });
+    return e;
+  }
+  const openTo = (e: ProjectEditor, deg: number) => {
+    const h = hingeSetup(e.project, e.project.joints[0] as HingeJoint, visiblePlacements(e.project, library(e.project)))!;
+    return swingPoint(h.f, boxCenter(h.door.box), deg);
+  };
+
+  it('swings toward the case unless flipped, then out', () => {
+    const e = gate();
+    e.apply('join_parts', { a: 'stile', b: 'leg', type: 'hinge', options: { kind: 'piano' } });
+    expect(openTo(e, 90)[0]).toBeGreaterThan(1.5);
+    e.apply('update_joint', { id: e.project.joints[0]!.id, options: { flip: true } });
+    expect(openTo(e, 90)[0]).toBeLessThan(0);
+    expect(solve(e.project).issues).toEqual([]);
+  });
+});

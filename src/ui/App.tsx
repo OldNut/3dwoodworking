@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { openProject, saveProject } from './actions.js';
+import { followOpenFile, openProject, saveProject } from './actions.js';
 import { CutListPanel } from './components/CutListPanel.js';
 import { Inspector } from './components/Inspector.js';
 import { PrintView } from './components/PrintView.js';
@@ -90,6 +90,7 @@ export function App() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
+  useEffect(followOpenFile, []);
 
   return (
     <>

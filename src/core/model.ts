@@ -195,6 +195,8 @@ export interface HingeJoint extends JointBase {
   overlay?: number;
   /** How far it opens, degrees. Default 105 (lids 95, leaves 90). */
   maxAngle?: number;
+  /** Doors only: open toward the other face (e.g. a gate leg swinging out from beside a leg rather than in). */
+  flip?: boolean;
 }
 
 export type Joint =

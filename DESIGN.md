@@ -357,7 +357,9 @@ opening angle limit (105°, lids 95°, leaves 90°).
   treated as one flat panel, the box of everything that swings with it, so a leaf built from on-edge strips works;
   the hinged side comes from where it sits. Pivot at the joint line on the underside (hinges mortised under the leaf
   and the top), so it hangs just outside the top's edge. No rule joint is modelled, and there's no Fit to opening.
-- Hinges between two assemblies: the smaller one swings, hinged at its part nearest the other.
+- Hinges between two assemblies (or a part and an assembly): both ways round are offered, the likelier first (the
+  single part, else the smaller assembly), each hinged at its part nearest the other. "Opens the other way" (`flip`)
+  makes an inset or overlay door open toward its other face, e.g. a gate leg swinging out from beside a leg.
 - Not yet: mortises for overlay butt hinges, barrel hinge bores, and a mounting plate position on the case for
   European hinges. Half overlay is an overlay of 1/4".
 
@@ -397,11 +399,17 @@ are still worked out by the core, so the AI can't make the arithmetic wrong.
 - The API key is kept in the browser's local storage for now; the desktop build (milestone 8) should move it to
   the macOS Keychain.
 
-**Also possible (cheap):** a small MCP server exposing the same edit operations would let Claude Desktop or Claude
-Code edit an open project too. `npm run assistant` already runs the assistant from the command line.
+**MCP server** (`src/mcp/server.ts`, `npm run mcp`, stdio): lets Claude Desktop or Claude Code edit a project file
+with the same edit operations. Its tools are `open_project`, `new_project` and `undo`, plus every assistant tool; its
+instructions share the modelling guide (`MODEL_GUIDE` in `src/ai/prompt.ts`). Each change is written to the file
+straight away, through a temporary file so a reader never sees half of it. Before each edit the server reloads the
+file if it was saved from somewhere else. `.mcp.json` registers it for Claude Code in this folder. WoodCAD checks the
+open file every second (Chrome and Edge, which keep a handle to it) and brings outside changes in as one undo step;
+if you have unsaved changes it keeps them and says once that the file changed. `npm run assistant` runs the in-app
+assistant from the command line.
 
-**Still to decide:** whether the assistant should explain its choices at more length ("I used 1-1/4" tenons
-because…"), and whether to show the project changing live while Claude works.
+**Decided:** the assistant's replies stay as short as they are now (what changed and any choice it made), with no
+longer explanations. **Still to decide:** whether to show the project changing live while Claude works.
 
 ---
 
@@ -414,3 +422,4 @@ because…"), and whether to show the project changing live while Claude works.
 5. Stock categories: `construction`, `s4s`, `sheet`, bought from big-box stores at nominal sizes.
 6. Parts held together with no cuts use the **Other** joint, with a free-text fastener.
 7. The AI assistant changes the project only through the named edit operations, and its whole change is one undo step.
+8. The assistant explains no more than it does now: a short reply saying what changed and any choice it made.

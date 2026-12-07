@@ -108,7 +108,8 @@ export function hingeFrame(j: HingeJoint, p: HingeParams, door: Placement, kase:
   const dc = boxCenter(door.box);
   const cc = boxCenter(kase.box);
   // Out of the door's front, away from the case. A drop leaf's "front" is its underside: it swings down.
-  const out: 1 | -1 = j.mounting === 'leaf' || dc[thick] - cc[thick] < -1e-9 ? -1 : 1;
+  let out: 1 | -1 = j.mounting === 'leaf' || dc[thick] - cc[thick] < -1e-9 ? -1 : 1;
+  if (j.flip && (j.mounting === 'inset' || j.mounting === 'overlay')) out = out > 0 ? -1 : 1;
   const front = out > 0 ? door.box.max[thick] : door.box.min[thick];
   const back = out > 0 ? door.box.min[thick] : door.box.max[thick];
   const eL = unit(lateral, -plane.sign);

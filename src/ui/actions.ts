@@ -4,7 +4,7 @@ import bookcase from '../../fixtures/bookcase.json';
 import cabinet from '../../fixtures/cabinet.json';
 import sideTable from '../../fixtures/side-table.json';
 import { loadProject, parseProject, ProjectLoadError, serializeProject, type Project } from '../core/index.js';
-import { canSaveInPlace, fileNameFor, forgetFileHandle, openProjectFile, saveProjectFile } from './files.js';
+import { canSaveInPlace, fileNameFor, forgetFileHandle, openProjectFile, saveProjectFile, watchOpenFile } from './files.js';
 
 let toldAboutDownloads = false;
 import { emptyProject, useStore } from './store.js';
@@ -38,6 +38,31 @@ export async function openProject() {
       e instanceof ProjectLoadError ? e.message : e instanceof SyntaxError ? `That file isn't valid JSON: ${e.message}` : String(e);
     window.alert(msg);
   }
+}
+
+/**
+ * Bring in changes made to the open file outside the app (the MCP server writes after every edit). They come in as
+ * one undo step. If you have unsaved changes of your own, or the assistant is working, they're left for you to reopen.
+ */
+export function followOpenFile(): () => void {
+  let warned = false; // once, not on every edit Claude makes
+  return watchOpenFile((text, name) => {
+    const store = useStore.getState();
+    if (store.fileName !== name) return;
+    if (store.dirty || store.locked) {
+      if (warned) return;
+      warned = true;
+      window.alert(`${name} was changed outside WoodCAD. Your unsaved changes are kept; open the file again to see the other changes.`);
+      return;
+    }
+    try {
+      store.applyProject(parseProject(text));
+      store.markSaved(name);
+      warned = false;
+    } catch {
+      // Half-written or not a project: the next change will try again.
+    }
+  });
 }
 
 export async function saveProject(saveAs: boolean) {
