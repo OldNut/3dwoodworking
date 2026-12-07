@@ -228,9 +228,15 @@ export function leafPlacement(project: Project, j: HingeJoint, visible: Map<stri
   return { door, side: boxCenter(k)[lateral] < boxCenter(box)[lateral] ? 'edgeA' : 'edgeB' };
 }
 
-/** Could `leaf` be a drop leaf on `top`: level with it, and alongside it with their edges touching? */
+/** Lying flat: much wider or longer than it is tall (a top or leaf, not a gate, a leg or a side panel). */
+function isFlat(b: Box): boolean {
+  return 4 * (b.max[1] - b.min[1]) <= Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]);
+}
+
+/** Could `leaf` be a drop leaf on `top`: both lying flat, level, and alongside each other with their edges touching? */
 export function canDropLeaf(leaf: Box, top: Box): boolean {
   const tol = 1 / 32;
+  if (!isFlat(leaf) || !isFlat(top)) return false;
   if (Math.abs(leaf.max[1] - top.max[1]) > tol) return false;
   return ([0, 2] as const).some((a) => {
     const b = a === 0 ? 2 : 0;

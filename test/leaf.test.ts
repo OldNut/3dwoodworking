@@ -35,6 +35,8 @@ describe('drop leaf', () => {
     const j = e.project.joints[0] as HingeJoint;
     expect(j.mounting).toBe('leaf');
     expect(canDropLeaf({ min: [0, 30, 6], max: [36, 31.5, 9] }, { min: [0, 34.5, 5.25], max: [36, 36, 6] })).toBe(false);
+    // A gate standing beside a case side, both tops at the same height, isn't a leaf.
+    expect(canDropLeaf({ min: [61.75, 0, 7], max: [64, 34.5, 25] }, { min: [61, 4.5, 0], max: [61.75, 34.5, 28] })).toBe(false);
   });
 
   it('swings the whole leaf down, outside the top, about its underside', () => {
