@@ -833,3 +833,42 @@ fieldset.locked {
   min-width: 0;
   opacity: 0.6;
 }
+
+/* The Assistant tab: the link to Claude Desktop / Claude Code above the API-key chat. */
+.assistant-tab {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.claude-link {
+  margin: 0 0 10px;
+}
+.claude-link.linked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #e8f4ea;
+  font-size: 12px;
+}
+.claude-link .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2e9b4a;
+}
+.claude-link.working {
+  background: #fff3dc;
+}
+.claude-link.working .dot {
+  background: #d98a00;
+  animation: claude-link-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes claude-link-pulse {
+  to {
+    opacity: 0.3;
+  }
+}

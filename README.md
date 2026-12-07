@@ -66,9 +66,21 @@ Example projects are in the app's Examples menu and in `fixtures/`.
 
 ## Claude Desktop and Claude Code (MCP)
 
-The MCP server lets Claude Desktop or Claude Code open and edit a project file using the assistant's edit tools.
-Each change is written to the file straight away. If the same file is open in WoodCAD in Chrome or Edge, the app
-picks up the change.
+Chatting in Claude Desktop or Claude Code is billed to your Claude plan, not an API key. With the WoodCAD MCP server
+set up, Claude there can change the project you have open in WoodCAD:
+
+1. Set up the server once (below).
+2. Run WoodCAD (`npm run dev`) and open it in any browser.
+3. Ask in Claude Desktop or Claude Code, e.g. "In WoodCAD, make the selected shelf 2 inches longer."
+
+The Assistant tab shows a green "Linked" line when the link is up. Claude sees the project and what you have
+selected, and its changes show up as you watch. While it works, hand edits pause (you can still look around), and
+each burst of its changes is one step for Undo. With several WoodCAD windows open, only the one you used last is
+linked. Only one Claude app at a time can link: if both Claude Desktop and Claude Code are running, the one started
+first gets it.
+
+Claude can also work on a project file that isn't open in WoodCAD (ask it to open the file by its path). It then
+saves the file after every change, and WoodCAD in Chrome or Edge picks up changes to a file it has open.
 
 - **Claude Code:** `.mcp.json` in this folder registers the server. Claude Code asks you to approve it the first
   time.

@@ -6,6 +6,7 @@ import { PrintView } from './components/PrintView.js';
 import { StockPicker } from './components/StockPicker.js';
 import { Toolbar } from './components/Toolbar.js';
 import { Viewport } from './components/Viewport.js';
+import { startLink } from './live.js';
 import { useStore } from './store.js';
 
 function useShortcuts() {
@@ -91,6 +92,7 @@ export function App() {
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
   useEffect(followOpenFile, []);
+  useEffect(startLink, []);
 
   return (
     <>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MODELS, type ModelId } from '../../ai/assistant.js';
 import { useAssistant, type ChatEntry } from '../assistantStore.js';
+import { useLink } from '../live.js';
 import { useStore } from '../store.js';
 
 const EXAMPLES = [
@@ -13,8 +14,38 @@ const EXAMPLES = [
 export function AssistantPanel() {
   const apiKey = useAssistant((s) => s.apiKey);
   const [settings, setSettings] = useState(false);
-  if (!apiKey || settings) return <AssistantSettings onDone={() => setSettings(false)} />;
-  return <Chat onSettings={() => setSettings(true)} />;
+  return (
+    <div className="assistant-tab">
+      <ClaudeAppLink />
+      {!apiKey || settings ? <AssistantSettings onDone={() => setSettings(false)} /> : <Chat onSettings={() => setSettings(true)} />}
+    </div>
+  );
+}
+
+/** Whether Claude Desktop or Claude Code is linked through the WoodCAD MCP server (billed to the Claude plan). */
+function ClaudeAppLink() {
+  const connected = useLink((s) => s.connected);
+  const working = useLink((s) => s.working);
+  const active = useLink((s) => s.active);
+  if (connected && !active)
+    return (
+      <p className="claude-link hint small">
+        Claude Desktop / Claude Code is linked to another WoodCAD window. Click in this window to link it instead.
+      </p>
+    );
+  if (!connected)
+    return (
+      <p className="claude-link hint small">
+        To use your Claude plan instead of an API key, ask in Claude Desktop or Claude Code with the WoodCAD MCP server set up (see the
+        README). This page links to it when one is running.
+      </p>
+    );
+  return (
+    <p className={`claude-link linked${working ? ' working' : ''}`}>
+      <span className="dot" />
+      {working ? 'Claude is changing the project…' : 'Linked to Claude Desktop / Claude Code. Ask there; changes show up here.'}
+    </p>
+  );
 }
 
 function AssistantSettings({ onDone }: { onDone: () => void }) {

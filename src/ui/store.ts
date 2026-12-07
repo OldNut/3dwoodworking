@@ -94,6 +94,13 @@ interface State {
   setRightTab(tab: 'inspector' | 'assistant'): void;
   setLocked(locked: boolean): void;
   replaceProject(project: Project, fileName: string | null): void;
+  /**
+   * A change from Claude through the MCP server's live link. Applied even while hand edits are paused; with merge,
+   * it joins the previous step, so a burst of edits is one undo step.
+   */
+  applyRemote(project: Project, merge: boolean): void;
+  /** Undo asked for through the live link (works while hand edits are paused). */
+  undoRemote(): void;
   undo(): void;
   redo(): void;
   markSaved(fileName: string): void;
@@ -262,6 +269,21 @@ export const useStore = create<State>()((set, get) => ({
       dirty: false,
       viewVersion: get().viewVersion + 1,
     });
+  },
+
+  applyRemote(project, merge) {
+    const { project: current, past } = get();
+    const wasEmpty = current.parts.length === 0;
+    set({ project, past: merge && past.length ? past : [...past, current].slice(-HISTORY_LIMIT), future: [], dirty: true });
+    get().select(get().selection);
+    if (wasEmpty) set({ viewVersion: get().viewVersion + 1 });
+  },
+
+  undoRemote() {
+    const locked = get().locked;
+    set({ locked: false });
+    get().undo();
+    set({ locked });
   },
 
   undo() {

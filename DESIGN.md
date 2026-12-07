@@ -399,17 +399,30 @@ are still worked out by the core, so the AI can't make the arithmetic wrong.
 - The API key is kept in the browser's local storage for now; the desktop build (milestone 8) should move it to
   the macOS Keychain.
 
-**MCP server** (`src/mcp/server.ts`, `npm run mcp`, stdio): lets Claude Desktop or Claude Code edit a project file
-with the same edit operations. Its tools are `open_project`, `new_project` and `undo`, plus every assistant tool; its
-instructions share the modelling guide (`MODEL_GUIDE` in `src/ai/prompt.ts`). Each change is written to the file
-straight away, through a temporary file so a reader never sees half of it. Before each edit the server reloads the
-file if it was saved from somewhere else. `.mcp.json` registers it for Claude Code in this folder. WoodCAD checks the
+**MCP server** (`src/mcp/server.ts`, `npm run mcp`, stdio): lets Claude Desktop or Claude Code edit a project with
+the same edit operations, billed to the Claude plan instead of an API key. Its tools are `open_project`,
+`new_project`, `close_project` and `undo`, plus every assistant tool; its instructions share the modelling guide
+(`MODEL_GUIDE` in `src/ai/prompt.ts`).
+- **Live link** (`src/mcp/protocol.ts`, `src/ui/live.ts`): the server also listens on 127.0.0.1:47323 and accepts
+  only pages served from this computer. An open WoodCAD page connects (Server-Sent Events for the server's messages,
+  POSTs for its project and selection after each change), so the tools work on the project on screen and
+  `describe_project` says what's selected. Claude's changes come back as they're made; hand edits pause until it has
+  been quiet for 4 seconds, and that burst is one undo step. Claude's `undo` takes back only its own last burst, and
+  is refused if you've changed something by hand since. With several windows open only the one used last (focused)
+  is linked; only one server can hold the port, so with both Claude apps running the first one started gets the
+  link. The page retries every 3 seconds while no server is running. The Assistant tab shows the link's state above
+  the API-key chat, which stays as the other way to ask.
+- **A file** (`open_project` / `new_project`, until `close_project`): each change is written to the file straight
+  away, through a temporary file so a reader never sees half of it. Before each edit the server reloads the file if
+  it was saved from somewhere else.
+- The server exits when the Claude app closes its connection, freeing the port. `.mcp.json` registers it for Claude Code in this folder. WoodCAD checks the
 open file every second (Chrome and Edge, which keep a handle to it) and brings outside changes in as one undo step;
 if you have unsaved changes it keeps them and says once that the file changed. `npm run assistant` runs the in-app
 assistant from the command line.
 
 **Decided:** the assistant's replies stay as short as they are now (what changed and any choice it made), with no
-longer explanations. **Still to decide:** whether to show the project changing live while Claude works.
+longer explanations. Through the MCP live link the project does change live while Claude works; the in-app API
+chat still applies its change at the end.
 
 ---
 
